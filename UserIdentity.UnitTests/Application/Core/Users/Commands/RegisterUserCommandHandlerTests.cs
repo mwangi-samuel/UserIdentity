@@ -133,7 +133,7 @@ public class RegisterUserCommandHandlerTests
         SetUpSuccessfulSignUp(command);
         A.CallTo(() => _userManager.FindByNameAsync(command.UserName)).Returns(userNameTaken ? existingUser : null);
         A.CallTo(() => _userManager.FindByEmailAsync(command.UserEmail!)).Returns(emailTaken ? existingUser : null);
-        A.CallTo(() => _userRepository.GetUserDtoAsync(existingUser.Id, null, A<CancellationToken>._))
+        A.CallTo(() => _userRepository.GetUserDtoAsync(existingUser.Id, _registeredApp.AppName, A<CancellationToken>._))
             .Returns(new UserDto { Id = existingUser.Id, FirstName = "Existing" });
 
         // Act
@@ -180,6 +180,8 @@ public class RegisterUserCommandHandlerTests
 
         SetUpSuccessfulSignUp(command);
         A.CallTo(() => _userManager.FindByEmailAsync(command.UserEmail!)).Returns(existingUser);
+        A.CallTo(() => _userRepository.GetUserDtoAsync(existingUser.Id, _registeredApp.AppName, A<CancellationToken>._))
+            .Returns(new UserDto { Id = existingUser.Id });
         A.CallTo(() =>
                 _createAccountLimitEventCommandHandler.CreateItemAsync(
                     new CreateAccountLimitEventCommand(existingUser.Id, AccountLimitKind.SignUpAttemptNotice),
@@ -195,6 +197,39 @@ public class RegisterUserCommandHandlerTests
         // Assert
         Assert.Equal(SignInStep.ConfirmEmail, vm.NextStep);
         Assert.Equal("unsaved-ticket", vm.Ticket);
+        A.CallTo(() =>
+                _createOutboxMessageCommandHandler.CreateItemAsync(A<CreateOutboxMessageCommand>._, A<string>._, A<CancellationToken>._)
+            )
+            .MustNotHaveHappened();
+    }
+
+    [Fact]
+    public async Task Sign_Up_With_The_Email_Of_Another_Apps_Account_Sends_No_Notice_And_Answers_The_Same()
+    {
+        // Arrange
+        _signInSettings = new AppSignInSettingsDto { AppId = 1, RequireConfirmedAccount = true };
+        var command = GetRegisterUserCommand();
+        var existingUser = new IdentityUser { Id = "existing-user", Email = command.UserEmail };
+
+        SetUpSuccessfulSignUp(command);
+        A.CallTo(() => _userManager.FindByEmailAsync(command.UserEmail!)).Returns(existingUser);
+        A.CallTo(() => _userRepository.GetUserDtoAsync(existingUser.Id, _registeredApp.AppName, A<CancellationToken>._))
+            .Returns((UserDto?)null);
+
+        // Act
+        var vm = await GetHandler().CreateItemAsync(command, TestStringHelper.UserId, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(SignInStep.ConfirmEmail, vm.NextStep);
+        Assert.Equal("unsaved-ticket", vm.Ticket);
+        A.CallTo(() =>
+                _createAccountLimitEventCommandHandler.CreateItemAsync(
+                    A<CreateAccountLimitEventCommand>._,
+                    A<string>._,
+                    A<CancellationToken>._
+                )
+            )
+            .MustNotHaveHappened();
         A.CallTo(() =>
                 _createOutboxMessageCommandHandler.CreateItemAsync(A<CreateOutboxMessageCommand>._, A<string>._, A<CancellationToken>._)
             )

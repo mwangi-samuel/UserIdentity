@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using PolyzenKit.Common.Extensions;
 using PolyzenKit.Persistence.Repositories;
 using UserIdentity.Domain.StepUps;
 
@@ -13,11 +12,11 @@ public class StepUpRepository(AppDbContext dbContext) : EntityRepository<StepUpE
         CancellationToken cancellationToken = default
     )
     {
-        var ticket = ObjectExtensions.RequireNonNullValue(entity.Ticket, nameof(entity.Ticket));
+        ArgumentNullException.ThrowIfNull(entity.Ticket);
 
-        var existingEntity = await DbSet.SingleOrDefaultAsync(e => e.Ticket == ticket && e.AppId == entity.AppId, cancellationToken);
+        var existingEntity = await DbSet.SingleOrDefaultAsync(e => e.Ticket == entity.Ticket && e.AppId == entity.AppId, cancellationToken);
 
-        return queryCondition.Apply(existingEntity, ticket);
+        return queryCondition.Apply(existingEntity, entity.Ticket);
     }
 
     public async Task<StepUpEntity?> GetPendingEntityAsync(

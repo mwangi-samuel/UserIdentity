@@ -135,7 +135,8 @@ public class VerifySecondFactorCommandHandlerTests
                     A<CancellationToken>._
                 )
             )
-            .MustHaveHappenedOnceExactly();
+            .MustHaveHappenedOnceExactly()
+            .Then(A.CallTo(() => _unitOfWork.CommitTransactionAsync(A<CancellationToken>._)).MustHaveHappenedOnceExactly());
         A.CallTo(() => _signInUserCommandHandler.CreateItemAsync(A<SignInUserCommand>._, A<string>._, A<CancellationToken>._))
             .MustNotHaveHappened();
     }

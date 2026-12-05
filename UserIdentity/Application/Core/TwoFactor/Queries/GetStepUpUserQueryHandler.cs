@@ -33,6 +33,8 @@ public class GetStepUpUserQueryHandler(
 
     public async Task<StepUpUserViewModel> GetItemAsync(GetStepUpUserQuery query, CancellationToken cancellationToken = default)
     {
+        await _userRepository.GetEntityItemForUpdateAsync(query.UserId, cancellationToken);
+
         var user = await _userManager.FindByIdAsync(query.UserId) ?? throw NoRecordException.ForIdentifier(query.UserId);
 
         if (await _userManager.IsLockedOutAsync(user))

@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using PolyzenKit.Domain.Entities;
 using UserIdentity.Common.Enums;
 
@@ -13,4 +14,7 @@ public class UserEntity : BaseAuditableEntity<string>
     public string? LastName { get; set; }
 
     public TwoFactorMethod? TwoFactorMethod { get; set; }
+
+    [JsonIgnore]
+    public DateTime? ActivatedAt { get; set; }
 }

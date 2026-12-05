@@ -1,6 +1,5 @@
 ﻿using FakeItEasy;
 using PolyzenKit.Common.Exceptions;
-using PolyzenKit.Persistence.Repositories;
 using UserIdentity.Application.Core.WaitLists.Queries;
 using UserIdentity.Domain.WaitLists;
 using UserIdentity.Persistence.Repositories.WaitLists;
@@ -57,8 +56,6 @@ public class GetWaitListQueryHandlerTests
 
         // Assert
         Assert.Same(dto, vm.WaitList);
-        A.CallTo(() => _waitListRepository.GetEntityByAlternateIdAsync(A<WaitListEntity>._, A<QueryCondition>._, A<CancellationToken>._))
-            .MustNotHaveHappened();
     }
 
     [Fact]

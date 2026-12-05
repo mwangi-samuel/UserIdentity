@@ -2,6 +2,7 @@ using System.Security.Authentication;
 using FakeItEasy;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using PolyzenKit.Application.Core.Interfaces;
 using PolyzenKit.Common.Settings;
 using PolyzenKit.Domain.Entities.RegisteredApps;
@@ -26,6 +27,7 @@ namespace UserIdentity.UnitTests.Application.Core.Users.Commands;
 public class SignInUserCommandHandlerTests
 {
     private static readonly DateTime _ticketExpires = new(2026, 11, 11, 12, 10, 0, DateTimeKind.Utc);
+    private static readonly DateTime _now = new(2026, 11, 11, 12, 0, 0, DateTimeKind.Utc);
 
     private readonly UserManager<IdentityUser> _userManager = IdentityFakes.UserManager();
     private readonly IUserRepository _userRepository = A.Fake<IUserRepository>();
@@ -44,6 +46,7 @@ public class SignInUserCommandHandlerTests
     private readonly ICreateItemCommandHandler<CreateLoginTicketCommand, LoginTicketViewModel> _createLoginTicketCommandHandler = A.Fake<
         ICreateItemCommandHandler<CreateLoginTicketCommand, LoginTicketViewModel>
     >();
+    private readonly FakeTimeProvider _timeProvider = new(_now);
 
     private readonly RegisteredAppDto _registeredApp = new()
     {
@@ -323,6 +326,51 @@ public class SignInUserCommandHandlerTests
     }
 
     [Fact]
+    public async Task A_Proved_Email_Activates_The_Account()
+    {
+        // Arrange
+        _signInSettings = new AppSignInSettingsDto
+        {
+            AppId = 1,
+            RequireTwoFactor = true,
+            AllowAuthenticatorTwoFactor = true,
+        };
+
+        // Act
+        var vm = await GetHandler()
+            .CreateItemAsync(GetCommand() with { EmailProven = true }, string.Empty, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(SignInStep.SetUpSecondFactor, vm.NextStep);
+        A.CallTo(() => _userRepository.ActivateAsync(_user.Id, _now, A<CancellationToken>._)).MustHaveHappenedOnceExactly();
+    }
+
+    [Fact]
+    public async Task A_Session_Activates_The_Account()
+    {
+        // Act
+        var vm = await GetHandler().CreateItemAsync(GetCommand(), string.Empty, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(SignInStep.Session, vm.NextStep);
+        A.CallTo(() => _userRepository.ActivateAsync(_user.Id, _now, A<CancellationToken>._)).MustHaveHappenedOnceExactly();
+    }
+
+    [Fact]
+    public async Task A_Step_Without_A_Session_Or_A_Proved_Email_Leaves_The_Account_Unactivated()
+    {
+        // Arrange
+        _signInSettings = new AppSignInSettingsDto { AppId = 1, RequireConfirmedAccount = true };
+        _user.EmailConfirmed = false;
+
+        // Act
+        await GetHandler().CreateItemAsync(GetCommand(), string.Empty, TestContext.Current.CancellationToken);
+
+        // Assert
+        A.CallTo(() => _userRepository.ActivateAsync(A<string>._, A<DateTime>._, A<CancellationToken>._)).MustNotHaveHappened();
+    }
+
+    [Fact]
     public async Task Only_A_Session_Resets_The_Failure_Count()
     {
         // Arrange
@@ -444,6 +492,7 @@ public class SignInUserCommandHandlerTests
             _getAccountLimitQueryHandler,
             _sendLoginCodeCommandHandler,
             _startSessionCommandHandler,
-            _createLoginTicketCommandHandler
+            _createLoginTicketCommandHandler,
+            _timeProvider
         );
 }

@@ -74,22 +74,23 @@ public class UserRepositoryTests
     }
 
     [Fact]
-    public async Task GetUnconfirmedEntityItemsCreatedBeforeAsync_ReturnsOnlyOldUnconfirmedUsers()
+    public async Task GetUnconfirmedEntityItemsCreatedBeforeAsync_Returns_Only_Old_Users_Who_Never_Finished_Signing_Up()
     {
         // Arrange
         var now = DateTime.UtcNow;
         var context = AppDbContextTestFactory.GetAppDbContext();
         var oldUnconfirmed = BuildUser();
-        var oldConfirmed = BuildUser();
+        var oldActivated = BuildUser();
         var freshUnconfirmed = BuildUser();
         oldUnconfirmed.CreatedAt = now.AddDays(-40);
-        oldConfirmed.CreatedAt = now.AddDays(-40);
+        oldActivated.CreatedAt = now.AddDays(-40);
+        oldActivated.ActivatedAt = now.AddDays(-39);
         freshUnconfirmed.CreatedAt = now;
 
-        context.AppUser.AddRange(oldUnconfirmed, oldConfirmed, freshUnconfirmed);
+        context.AppUser.AddRange(oldUnconfirmed, oldActivated, freshUnconfirmed);
         context.Users.AddRange(
             new IdentityUser { Id = oldUnconfirmed.Id, EmailConfirmed = false },
-            new IdentityUser { Id = oldConfirmed.Id, EmailConfirmed = true },
+            new IdentityUser { Id = oldActivated.Id, EmailConfirmed = false },
             new IdentityUser { Id = freshUnconfirmed.Id, EmailConfirmed = false }
         );
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);

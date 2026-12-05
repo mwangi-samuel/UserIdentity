@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 using PolyzenKit.Application.Core;
 using PolyzenKit.Application.Core.Interfaces;
+using PolyzenKit.Common.Extensions;
 using PolyzenKit.Common.Paging;
 using PolyzenKit.Common.Settings;
 using PolyzenKit.Domain.Entities.RegisteredApps;
@@ -49,14 +50,14 @@ public class GetUsersQueryHandler(
     public async Task<UsersViewModel> GetItemsAsync(GetUsersQuery query, CancellationToken cancellationToken = default)
     {
         var appName = query.RegisteredApp.AppName;
-        var role = string.IsNullOrWhiteSpace(query.Role) ? null : query.Role.Trim();
+        var role = query.Role.TrimToNull();
 
         if (role is not null && !AppRoleNames.IsAppRole(role, appName))
             throw new InvalidDataException(ErrorMessages.Roles.NameOutsideApp(AppRoleNames.Prefix(appName)));
 
         var page = await _userRepository.SearchUserDtosByAppIdAsync(
             query.RegisteredApp.Id,
-            string.IsNullOrWhiteSpace(query.Search) ? null : query.Search.Trim(),
+            query.Search.TrimToNull(),
             role,
             query.EmailConfirmed,
             query.Page,

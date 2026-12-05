@@ -1,6 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using PolyzenKit.Common.Exceptions;
-using PolyzenKit.Common.Extensions;
 using PolyzenKit.Common.Paging;
 using PolyzenKit.Persistence.Repositories;
 using UserIdentity.Domain.InviteCodes;
@@ -17,13 +16,13 @@ public class InviteCodeRepository(AppDbContext dbContext) : EntityRepository<Inv
         CancellationToken cancellationToken = default
     )
     {
-        var userEmail = ObjectExtensions.RequireNonNullValue(entity.UserEmail, nameof(entity.UserEmail));
+        ArgumentNullException.ThrowIfNull(entity.UserEmail);
 
         var existingEntity = await _dbContext
             .InviteCode.Include(e => e.App)
-            .SingleOrDefaultAsync(e => e.AppId == entity.AppId && e.UserEmail == userEmail, cancellationToken);
+            .SingleOrDefaultAsync(e => e.AppId == entity.AppId && e.UserEmail == entity.UserEmail, cancellationToken);
 
-        return queryCondition.Apply(existingEntity, userEmail);
+        return queryCondition.Apply(existingEntity, entity.UserEmail);
     }
 
     public async Task<InviteCodeDto> GetEntityDtoByIdAsync(long id, CancellationToken cancellationToken = default)

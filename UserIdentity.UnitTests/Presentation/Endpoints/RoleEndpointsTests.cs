@@ -2,8 +2,11 @@
 using FakeItEasy;
 using PolyzenKit.Application.Core;
 using PolyzenKit.Application.Core.Interfaces;
+using PolyzenKit.Application.Core.RegisteredApps.Queries;
+using PolyzenKit.Application.Core.RegisteredApps.ViewModels;
 using PolyzenKit.Common.Enums;
 using PolyzenKit.Common.Utilities;
+using PolyzenKit.Domain.Entities.RegisteredApps;
 using UserIdentity.Application.Core.Roles.Commands;
 using UserIdentity.Application.Core.Roles.Queries;
 using UserIdentity.Application.Core.Roles.ViewModels;
@@ -20,6 +23,9 @@ public class RoleEndpointsTests
 {
     private readonly ICreateItemCommandHandler<CreateRoleCommand, RoleViewModel> _createRoleCommandHandler;
     private readonly ICreateItemCommandHandler<CreateUserRoleCommand, UserRolesViewModel> _createUserRoleCommandHandler;
+    private readonly IGetItemQueryHandler<GetRegisteredAppQuery, RegisteredAppViewModel> _getRegisteredAppHandler = A.Fake<
+        IGetItemQueryHandler<GetRegisteredAppQuery, RegisteredAppViewModel>
+    >();
     private readonly IGetItemQueryHandler<GetRoleQuery, RoleViewModel> _getRoleQueryHandler;
     private readonly IGetItemsQueryHandler<GetRolesQuery, RolesViewModel> _getRolesQueryHandler;
     private readonly IGetItemsQueryHandler<GetUserRolesQuery, UserRolesViewModel> _getUserRolesQueryHandler;
@@ -49,6 +55,18 @@ public class RoleEndpointsTests
 
         A.CallTo(() => _getRolesQueryHandler.GetItemsAsync(A<GetRolesQuery>._, A<CancellationToken>._))
             .Returns(new RolesViewModel { Roles = [] });
+        A.CallTo(() => _getRegisteredAppHandler.GetItemAsync(A<GetRegisteredAppQuery>._, A<CancellationToken>._))
+            .Returns(
+                new RegisteredAppViewModel
+                {
+                    RegisteredApp = new RegisteredAppDto
+                    {
+                        Id = 7,
+                        AppName = "testapp",
+                        BaseUrl = "https://app.test",
+                    },
+                }
+            );
         A.CallTo(() => _getRoleQueryHandler.GetItemAsync(A<GetRoleQuery>._, A<CancellationToken>._)).Returns(_roleViewModel);
         A.CallTo(() => _createRoleCommandHandler.CreateItemAsync(A<CreateRoleCommand>._, A<string>._, A<CancellationToken>._))
             .Returns(_roleViewModel);
@@ -303,6 +321,7 @@ public class RoleEndpointsTests
         var result = await RoleEndpoints.CreateUserRoleAsync(
             command,
             request,
+            _getRegisteredAppHandler,
             _createUserRoleCommandHandler,
             TestContext.Current.CancellationToken
         );
@@ -310,6 +329,7 @@ public class RoleEndpointsTests
         // Assert
         Assert.Equal((int)HttpStatusCode.Created, result.StatusCode);
         Assert.Equal("testapp", command.AppName);
+        Assert.Equal(7, command.ChangerAppId);
         Assert.False(result.Value?.CreateEnabled);
         Assert.False(result.Value?.DownloadEnabled);
         Assert.Equal(RequestStatus.Successful.ToText(), result.Value?.RequestStatus);
@@ -327,6 +347,7 @@ public class RoleEndpointsTests
         var result = await RoleEndpoints.CreateUserRoleAsync(
             command,
             request,
+            _getRegisteredAppHandler,
             _createUserRoleCommandHandler,
             TestContext.Current.CancellationToken
         );

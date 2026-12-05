@@ -51,6 +51,7 @@ public static class UserEndpoints
         group
             .MapDelete("{userId}", DeleteUserAsync)
             .RequireAuthorization(AuthorizationPolicies.AdminGlobalAdminOrSameUser)
+            .RequireRateLimiting(RateLimitSettings.ClientIpPolicy)
             .AddEndpointFilter<PasswordHashingFilter>()
             .Produces<DeleteRecordViewModel>();
         group
@@ -78,6 +79,7 @@ public static class UserEndpoints
         group
             .MapPost("{userId}/email", ChangeEmailAsync)
             .RequireAuthorization(AuthorizationPolicies.AdminGlobalAdminOrSameUser)
+            .RequireRateLimiting(RateLimitSettings.ClientIpPolicy)
             .AddEndpointFilter<PasswordHashingFilter>()
             .Produces<EmailChangeViewModel>();
         group
@@ -143,13 +145,19 @@ public static class UserEndpoints
             .AllowAnonymous()
             .RequireRateLimiting(RateLimitSettings.ClientIpPolicy)
             .Produces<AuthUserViewModel>();
-        group.MapPost("two-factor/change", ChangeTwoFactorAsync).AddEndpointFilter<PasswordHashingFilter>().Produces<AuthUserViewModel>();
+        group
+            .MapPost("two-factor/change", ChangeTwoFactorAsync)
+            .RequireRateLimiting(RateLimitSettings.ClientIpPolicy)
+            .AddEndpointFilter<PasswordHashingFilter>()
+            .Produces<AuthUserViewModel>();
         group
             .MapPost("two-factor/recovery-codes", ReplaceRecoveryCodesAsync)
+            .RequireRateLimiting(RateLimitSettings.ClientIpPolicy)
             .AddEndpointFilter<PasswordHashingFilter>()
             .Produces<RecoveryCodesViewModel>();
         group
             .MapPost("two-factor/disable", DisableTwoFactorAsync)
+            .RequireRateLimiting(RateLimitSettings.ClientIpPolicy)
             .AddEndpointFilter<PasswordHashingFilter>()
             .Produces<TwoFactorStatusViewModel>();
         group
@@ -234,6 +242,7 @@ public static class UserEndpoints
         command.UserId = userId;
         command.RegisteredApp = await AdminApp.GetAsync(request, getRegisteredAppHandler, cancellationToken);
         command.Changer = new UserChanger(request.LoggedInUserId, request.IsGlobalAdmin);
+        command.ChangerAppId = (await TokenApp.GetAsync(request, getRegisteredAppHandler, cancellationToken)).Id;
         command.RequestContext = RequestContextReader.Read(httpContext);
 
         var vm = await handler.UpdateItemAsync(command, request.LoggedInUserId, cancellationToken);
@@ -254,6 +263,7 @@ public static class UserEndpoints
         command.UserId = userId;
         command.RegisteredApp = await AdminApp.GetAsync(request, getRegisteredAppHandler, cancellationToken);
         command.Changer = new UserChanger(request.LoggedInUserId, request.IsGlobalAdmin);
+        command.ChangerAppId = (await TokenApp.GetAsync(request, getRegisteredAppHandler, cancellationToken)).Id;
         command.RequestContext = RequestContextReader.Read(httpContext);
 
         var vm = await handler.CreateItemAsync(command, request.LoggedInUserId, cancellationToken);
@@ -576,6 +586,7 @@ public static class UserEndpoints
     {
         command.RegisteredApp = await AdminApp.GetAsync(request, getRegisteredAppHandler, cancellationToken);
         command.Changer = new UserChanger(request.LoggedInUserId, request.IsGlobalAdmin);
+        command.ChangerAppId = (await TokenApp.GetAsync(request, getRegisteredAppHandler, cancellationToken)).Id;
 
         var vm = await handler.UpdateItemAsync(command, request.LoggedInUserId, cancellationToken);
 

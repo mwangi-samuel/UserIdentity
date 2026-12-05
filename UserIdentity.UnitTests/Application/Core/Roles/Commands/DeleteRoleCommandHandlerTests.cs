@@ -1,7 +1,9 @@
 ﻿using FakeItEasy;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
 using PolyzenKit.Application.Core;
 using PolyzenKit.Common.Exceptions;
+using PolyzenKit.Common.Settings;
 using UserIdentity.Application.Core.Roles.Commands;
 using UserIdentity.Domain.InviteCodes;
 using UserIdentity.Persistence.Repositories.InviteCodes;
@@ -14,6 +16,7 @@ public class DeleteRoleCommandHandlerTests
 {
     private readonly RoleManager<IdentityRole> _roleManager;
     private readonly IInviteCodeRepository _inviteCodeRepository = A.Fake<IInviteCodeRepository>();
+    private readonly IOptions<RoleSettings> _roleSettings = Options.Create(new RoleSettings { ServiceName = "useridentity" });
 
     public DeleteRoleCommandHandlerTests()
     {
@@ -28,7 +31,7 @@ public class DeleteRoleCommandHandlerTests
 
         A.CallTo(() => _roleManager.FindByIdAsync(command.RoleId)).Returns(default(IdentityRole));
 
-        DeleteRoleCommandHandler handler = new(_roleManager, _inviteCodeRepository);
+        DeleteRoleCommandHandler handler = new(_roleManager, _inviteCodeRepository, _roleSettings);
 
         // Act & Assert
         await Assert.ThrowsAsync<NoRecordException>(() =>
@@ -45,10 +48,29 @@ public class DeleteRoleCommandHandlerTests
         A.CallTo(() => _roleManager.FindByIdAsync(command.RoleId))
             .Returns(new IdentityRole { Id = command.RoleId, Name = "otherapp:admin" });
 
-        DeleteRoleCommandHandler handler = new(_roleManager, _inviteCodeRepository);
+        DeleteRoleCommandHandler handler = new(_roleManager, _inviteCodeRepository, _roleSettings);
 
         // Act & Assert
         await Assert.ThrowsAsync<NoRecordException>(() =>
+            handler.DeleteItemAsync(command, TestStringHelper.UserId, TestContext.Current.CancellationToken)
+        );
+
+        A.CallTo(() => _roleManager.DeleteAsync(A<IdentityRole>._)).MustNotHaveHappened();
+    }
+
+    [Fact]
+    public async Task DeleteRole_For_An_App_Admin_With_An_Admin_Role_Throws_IllegalOperationException()
+    {
+        // Arrange
+        DeleteRoleCommand command = new() { RoleId = "Role123", AppName = "TestApp" };
+
+        A.CallTo(() => _roleManager.FindByIdAsync(command.RoleId))
+            .Returns(new IdentityRole { Id = command.RoleId, Name = "testapp:admin" });
+
+        DeleteRoleCommandHandler handler = new(_roleManager, _inviteCodeRepository, _roleSettings);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<IllegalOperationException>(() =>
             handler.DeleteItemAsync(command, TestStringHelper.UserId, TestContext.Current.CancellationToken)
         );
 
@@ -74,7 +96,7 @@ public class DeleteRoleCommandHandlerTests
                 },
             ]);
 
-        DeleteRoleCommandHandler handler = new(_roleManager, _inviteCodeRepository);
+        DeleteRoleCommandHandler handler = new(_roleManager, _inviteCodeRepository, _roleSettings);
 
         // Act & Assert
         var exception = await Assert.ThrowsAsync<IllegalOperationException>(() =>
@@ -96,7 +118,7 @@ public class DeleteRoleCommandHandlerTests
         A.CallTo(() => _roleManager.FindByIdAsync(command.RoleId)).Returns(role);
         A.CallTo(() => _roleManager.DeleteAsync(role)).Returns(IdentityResult.Failed());
 
-        DeleteRoleCommandHandler handler = new(_roleManager, _inviteCodeRepository);
+        DeleteRoleCommandHandler handler = new(_roleManager, _inviteCodeRepository, _roleSettings);
 
         // Act & Assert
         await Assert.ThrowsAsync<RecordDeletionException>(() =>
@@ -115,7 +137,7 @@ public class DeleteRoleCommandHandlerTests
         A.CallTo(() => _roleManager.FindByIdAsync(command.RoleId)).Returns(role);
         A.CallTo(() => _roleManager.DeleteAsync(role)).Returns(IdentityResult.Success);
 
-        DeleteRoleCommandHandler handler = new(_roleManager, _inviteCodeRepository);
+        DeleteRoleCommandHandler handler = new(_roleManager, _inviteCodeRepository, _roleSettings);
 
         // Act
         var vm = await handler.DeleteItemAsync(command, TestStringHelper.UserId, TestContext.Current.CancellationToken);

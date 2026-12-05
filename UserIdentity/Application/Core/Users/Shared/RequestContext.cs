@@ -1,3 +1,4 @@
+using PolyzenKit.Common.Extensions;
 using UserIdentity.Domain.RefreshTokens;
 
 namespace UserIdentity.Application.Core.Users.Shared;
@@ -11,7 +12,7 @@ public sealed record RequestContext
     public static RequestContext Create(string? ipAddress, string? userAgent) =>
         new()
         {
-            IpAddress = string.IsNullOrWhiteSpace(ipAddress) ? null : ipAddress,
+            IpAddress = ipAddress.NullIfWhiteSpace(),
             Device = string.IsNullOrWhiteSpace(userAgent)
                 ? null
                 : userAgent[..Math.Min(userAgent.Length, RefreshTokenLimits.DeviceMaxLength)],

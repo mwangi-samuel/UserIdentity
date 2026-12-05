@@ -1,7 +1,9 @@
 ﻿using FakeItEasy;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using PolyzenKit.Common.Exceptions;
+using PolyzenKit.Common.Settings;
 using UserIdentity.Application.Core.Roles.Commands;
 using UserIdentity.Application.Core.Roles.ViewModels;
 using UserIdentity.Domain.InviteCodes;
@@ -16,6 +18,7 @@ public class UpdateRoleCommandHandlerTests
 {
     private readonly RoleManager<IdentityRole> _roleManager;
     private readonly IInviteCodeRepository _inviteCodeRepository = A.Fake<IInviteCodeRepository>();
+    private readonly IOptions<RoleSettings> _roleSettings = Options.Create(new RoleSettings { ServiceName = "useridentity" });
     private readonly FakeTimeProvider _timeProvider = new(new DateTimeOffset(2026, 11, 11, 9, 0, 0, TimeSpan.Zero));
 
     public UpdateRoleCommandHandlerTests()
@@ -31,7 +34,7 @@ public class UpdateRoleCommandHandlerTests
 
         A.CallTo(() => _roleManager.FindByIdAsync(command.RoleId)).Returns(default(IdentityRole));
 
-        UpdateRoleCommandHandler handler = new(_roleManager, _inviteCodeRepository, _timeProvider);
+        UpdateRoleCommandHandler handler = new(_roleManager, _inviteCodeRepository, _roleSettings, _timeProvider);
 
         // Act& Assert
         await Assert.ThrowsAsync<NoRecordException>(() =>
@@ -52,7 +55,7 @@ public class UpdateRoleCommandHandlerTests
 
         A.CallTo(() => _roleManager.FindByIdAsync(command.RoleId)).Returns(new IdentityRole { Id = "1", Name = "otherapp:editor" });
 
-        UpdateRoleCommandHandler handler = new(_roleManager, _inviteCodeRepository, _timeProvider);
+        UpdateRoleCommandHandler handler = new(_roleManager, _inviteCodeRepository, _roleSettings, _timeProvider);
 
         // Act & Assert
         await Assert.ThrowsAsync<NoRecordException>(() =>
@@ -75,7 +78,7 @@ public class UpdateRoleCommandHandlerTests
 
         A.CallTo(() => _roleManager.FindByIdAsync(command.RoleId)).Returns(new IdentityRole { Id = "1", Name = "testapp:editor" });
 
-        UpdateRoleCommandHandler handler = new(_roleManager, _inviteCodeRepository, _timeProvider);
+        UpdateRoleCommandHandler handler = new(_roleManager, _inviteCodeRepository, _roleSettings, _timeProvider);
 
         // Act & Assert
         await Assert.ThrowsAsync<InvalidDataException>(() =>
@@ -83,6 +86,32 @@ public class UpdateRoleCommandHandlerTests
         );
 
         A.CallTo(() => _roleManager.UpdateAsync(A<IdentityRole>._)).MustNotHaveHappened();
+    }
+
+    [Theory]
+    [InlineData("testapp:editor", "testapp:admin")]
+    [InlineData("testapp:admin", "testapp:editor")]
+    public async Task Update_Role_For_An_App_Admin_To_Or_From_An_Admin_Role_Throws_IllegalOperationException(string from, string to)
+    {
+        // Arrange
+        UpdateRoleCommand command = new()
+        {
+            RoleId = "1",
+            RoleName = to,
+            AppName = "TestApp",
+        };
+
+        A.CallTo(() => _roleManager.FindByIdAsync(command.RoleId)).Returns(new IdentityRole { Id = "1", Name = from });
+
+        UpdateRoleCommandHandler handler = new(_roleManager, _inviteCodeRepository, _roleSettings, _timeProvider);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<IllegalOperationException>(() =>
+            handler.UpdateItemAsync(command, TestStringHelper.UserId, TestContext.Current.CancellationToken)
+        );
+
+        A.CallTo(() => _roleManager.UpdateAsync(A<IdentityRole>._)).MustNotHaveHappened();
+        A.CallTo(() => _inviteCodeRepository.UpdateEntityItem(A<InviteCodeEntity>._)).MustNotHaveHappened();
     }
 
     [Fact]
@@ -97,7 +126,7 @@ public class UpdateRoleCommandHandlerTests
 
         A.CallTo(() => _roleManager.UpdateAsync(identityRole)).Returns(IdentityResult.Failed());
 
-        UpdateRoleCommandHandler handler = new(_roleManager, _inviteCodeRepository, _timeProvider);
+        UpdateRoleCommandHandler handler = new(_roleManager, _inviteCodeRepository, _roleSettings, _timeProvider);
 
         // Act& Assert
         await Assert.ThrowsAsync<RecordUpdateException>(() =>
@@ -117,7 +146,7 @@ public class UpdateRoleCommandHandlerTests
 
         A.CallTo(() => _roleManager.UpdateAsync(identityRole)).Returns(IdentityResult.Success);
 
-        UpdateRoleCommandHandler handler = new(_roleManager, _inviteCodeRepository, _timeProvider);
+        UpdateRoleCommandHandler handler = new(_roleManager, _inviteCodeRepository, _roleSettings, _timeProvider);
 
         // Act
         var vm = await handler.UpdateItemAsync(command, TestStringHelper.UserId, TestContext.Current.CancellationToken);
@@ -151,7 +180,7 @@ public class UpdateRoleCommandHandlerTests
         A.CallTo(() => _inviteCodeRepository.GetUnusedEntityItemsByRoleAsync("testapp:user", A<CancellationToken>._)).Returns([inviteCode]);
         A.CallTo(() => _roleManager.UpdateAsync(identityRole)).Returns(IdentityResult.Success);
 
-        UpdateRoleCommandHandler handler = new(_roleManager, _inviteCodeRepository, _timeProvider);
+        UpdateRoleCommandHandler handler = new(_roleManager, _inviteCodeRepository, _roleSettings, _timeProvider);
 
         // Act
         await handler.UpdateItemAsync(command, TestStringHelper.UserId, TestContext.Current.CancellationToken);
@@ -181,7 +210,7 @@ public class UpdateRoleCommandHandlerTests
         A.CallTo(() => _roleManager.FindByIdAsync(command.RoleId)).Returns(identityRole);
         A.CallTo(() => _roleManager.UpdateAsync(identityRole)).Returns(IdentityResult.Success);
 
-        UpdateRoleCommandHandler handler = new(_roleManager, _inviteCodeRepository, _timeProvider);
+        UpdateRoleCommandHandler handler = new(_roleManager, _inviteCodeRepository, _roleSettings, _timeProvider);
 
         // Act
         var vm = await handler.UpdateItemAsync(command, TestStringHelper.UserId, TestContext.Current.CancellationToken);

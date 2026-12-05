@@ -11,7 +11,9 @@ using PolyzenKit.Domain.Entities.RegisteredApps;
 using PolyzenKit.Persistence.Repositories;
 using UserIdentity.Application.Core.AccountLimits.Commands;
 using UserIdentity.Application.Core.AccountLimits.ViewModels;
+using UserIdentity.Application.Core.TwoFactor.Queries;
 using UserIdentity.Application.Core.TwoFactor.Shared;
+using UserIdentity.Application.Core.TwoFactor.ViewModels;
 using UserIdentity.Application.Core.Users.Commands;
 using UserIdentity.Application.Core.Users.Shared;
 using UserIdentity.Application.Core.Users.ViewModels;
@@ -31,6 +33,9 @@ public class ChangeEmailCommandHandlerTests
 {
     private static readonly DateTime _now = new(2026, 11, 11, 12, 0, 0, DateTimeKind.Utc);
 
+    private readonly IGetItemQueryHandler<GetStepUpQuery, StepUpViewModel> _getStepUpQueryHandler = A.Fake<
+        IGetItemQueryHandler<GetStepUpQuery, StepUpViewModel>
+    >();
     private readonly UserManager<IdentityUser> _userManager = IdentityFakes.UserManager();
     private readonly IUnitOfWork _unitOfWork = A.Fake<IUnitOfWork>();
     private readonly IUserRepository _userRepository = A.Fake<IUserRepository>();
@@ -250,6 +255,33 @@ public class ChangeEmailCommandHandlerTests
         A.CallTo(() => _userManager.SetEmailAsync(A<IdentityUser>._, A<string?>._)).MustNotHaveHappened();
     }
 
+    [Fact]
+    public async Task An_Admins_Change_Needs_Their_Step_Up_And_Changes_Nothing_Without_It()
+    {
+        // Arrange
+        A.CallTo(() => _getStepUpQueryHandler.GetItemAsync(A<GetStepUpQuery>._, A<CancellationToken>._))
+            .Throws(new IllegalOperationException("confirm first"));
+
+        // Act & Assert
+        await Assert.ThrowsAsync<IllegalOperationException>(() =>
+            GetHandler().CreateItemAsync(GetAdminCommand("new@test.com"), "admin-id", TestContext.Current.CancellationToken)
+        );
+
+        A.CallTo(() => _getStepUpQueryHandler.GetItemAsync(new GetStepUpQuery("ticket", "admin-id", 7), A<CancellationToken>._))
+            .MustHaveHappenedOnceExactly();
+        A.CallTo(() => _userManager.SetEmailAsync(A<IdentityUser>._, A<string?>._)).MustNotHaveHappened();
+    }
+
+    [Fact]
+    public async Task The_Users_Own_Change_Needs_No_Step_Up()
+    {
+        // Act
+        await GetHandler().CreateItemAsync(GetOwnCommand("new@test.com", "right"), _user.Id, TestContext.Current.CancellationToken);
+
+        // Assert
+        A.CallTo(() => _getStepUpQueryHandler.GetItemAsync(A<GetStepUpQuery>._, A<CancellationToken>._)).MustNotHaveHappened();
+    }
+
     private ChangeEmailCommand GetOwnCommand(string email, string? password) =>
         new()
         {
@@ -266,7 +298,9 @@ public class ChangeEmailCommandHandlerTests
             UserId = _user.Id,
             RegisteredApp = _registeredApp,
             Changer = new UserChanger("admin-id", false),
+            ChangerAppId = 7,
             Email = email,
+            Ticket = "ticket",
         };
 
     private ChangeEmailCommandHandler GetHandler() =>
@@ -282,6 +316,7 @@ public class ChangeEmailCommandHandlerTests
             _createAccountLimitEventCommandHandler,
             _sendLoginCodeCommandHandler,
             _createOutboxMessageCommandHandler,
+            _getStepUpQueryHandler,
             new FakeTimeProvider(_now)
         );
 }

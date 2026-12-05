@@ -71,15 +71,8 @@ public class RefreshTokenRepository(AppDbContext appDbContext)
             .Select(group => new { UserId = group.Key, LastActiveAt = group.Max(e => e.UpdatedAt ?? e.CreatedAt) })
             .ToDictionaryAsync(row => row.UserId, row => row.LastActiveAt, cancellationToken);
 
-    public async Task<RefreshTokenEntity?> GetEntityByPreviousTokenAsync(
-        string userId,
-        string previousToken,
-        CancellationToken cancellationToken = default
-    ) =>
-        await _appDbContext.RefreshToken.SingleOrDefaultAsync(
-            e => e.UserId == userId && e.PreviousToken == previousToken,
-            cancellationToken
-        );
+    public async Task<RefreshTokenEntity?> GetEntityAsync(string userId, Guid id, CancellationToken cancellationToken = default) =>
+        await _appDbContext.RefreshToken.SingleOrDefaultAsync(e => e.Id == id && e.UserId == userId, cancellationToken);
 
     public async Task<int> DeleteEntityItemsExpiredBeforeAsync(
         DateTime expiredBefore,

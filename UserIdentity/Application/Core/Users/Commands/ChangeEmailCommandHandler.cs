@@ -13,7 +13,9 @@ using PolyzenKit.Domain.Entities.RegisteredApps;
 using PolyzenKit.Persistence.Repositories;
 using UserIdentity.Application.Core.AccountLimits.Commands;
 using UserIdentity.Application.Core.AccountLimits.ViewModels;
+using UserIdentity.Application.Core.TwoFactor.Queries;
 using UserIdentity.Application.Core.TwoFactor.Shared;
+using UserIdentity.Application.Core.TwoFactor.ViewModels;
 using UserIdentity.Application.Core.Users.Shared;
 using UserIdentity.Application.Core.Users.ViewModels;
 using UserIdentity.Common.Enums;
@@ -39,6 +41,9 @@ public record ChangeEmailCommand : IBaseCommand
     public UserChanger Changer { get; internal set; } = null!;
 
     [JsonIgnore]
+    public int ChangerAppId { get; internal set; }
+
+    [JsonIgnore]
     public RequestContext RequestContext { get; internal set; } = new();
 
     [
@@ -49,6 +54,8 @@ public record ChangeEmailCommand : IBaseCommand
     public string Email { get; init; } = null!;
 
     public string? Password { get; init; }
+
+    public string? Ticket { get; init; }
 }
 
 public class ChangeEmailCommandHandler(
@@ -63,9 +70,11 @@ public class ChangeEmailCommandHandler(
     ICreateItemCommandHandler<CreateAccountLimitEventCommand, AccountLimitViewModel> createAccountLimitEventCommandHandler,
     ICreateItemCommandHandler<SendLoginCodeCommand, LoginCodeViewModel> sendLoginCodeCommandHandler,
     ICreateItemCommandHandler<CreateOutboxMessageCommand, OutboxMessageViewModel> createOutboxMessageCommandHandler,
+    IGetItemQueryHandler<GetStepUpQuery, StepUpViewModel> getStepUpQueryHandler,
     TimeProvider timeProvider
 ) : ICreateItemCommandHandler<ChangeEmailCommand, EmailChangeViewModel>
 {
+    private readonly IGetItemQueryHandler<GetStepUpQuery, StepUpViewModel> _getStepUpQueryHandler = getStepUpQueryHandler;
     private readonly RoleSettings _roleSettings = roleSettingsOptions.Value;
     private readonly TwoFactorSettings _twoFactorSettings = twoFactorSettingsOptions.Value;
     private readonly UserManager<IdentityUser> _userManager = userManager;
@@ -113,6 +122,11 @@ public class ChangeEmailCommandHandler(
 
             await PasswordCheck.EnsureAsync(_userManager, _recordFailedSignInCommandHandler, user, command.Password, cancellationToken);
         }
+        else
+            await _getStepUpQueryHandler.GetItemAsync(
+                new GetStepUpQuery(command.Ticket, command.Changer.UserId, command.ChangerAppId),
+                cancellationToken
+            );
 
         if (string.Equals(newEmail, user.Email, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException(ErrorMessages.Users.EmailNotChanged);

@@ -14,7 +14,6 @@ public class RefreshTokenConfiguration : IEntityTypeConfiguration<RefreshTokenEn
         builder.ConfigureGuidPrimaryKey();
 
         builder.HasIndex(e => e.Token).IsUnique();
-        builder.HasIndex(e => e.PreviousToken).IsUnique();
 
         builder.HasOne<IdentityUser>().WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<RegisteredAppEntity>().WithMany().HasForeignKey(e => e.AppId).OnDelete(DeleteBehavior.Cascade);

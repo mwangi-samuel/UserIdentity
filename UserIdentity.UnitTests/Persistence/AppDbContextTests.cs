@@ -45,10 +45,6 @@ public class AppDbContextTests
         Assert.Equal(InviteCodeLimits.RoleMaxLength, MaxLength<InviteCodeEntity>(model, nameof(InviteCodeEntity.Role)));
         Assert.Equal(WaitListLimits.UserEmailMaxLength, MaxLength<WaitListEntity>(model, nameof(WaitListEntity.UserEmail)));
         Assert.Equal(RefreshTokenLimits.TokenMaxLength, MaxLength<RefreshTokenEntity>(model, nameof(RefreshTokenEntity.Token)));
-        Assert.Equal(
-            RefreshTokenLimits.PreviousTokenMaxLength,
-            MaxLength<RefreshTokenEntity>(model, nameof(RefreshTokenEntity.PreviousToken))
-        );
         Assert.Equal(RefreshTokenLimits.IpAddressMaxLength, MaxLength<RefreshTokenEntity>(model, nameof(RefreshTokenEntity.IpAddress)));
         Assert.Equal(RefreshTokenLimits.DeviceMaxLength, MaxLength<RefreshTokenEntity>(model, nameof(RefreshTokenEntity.Device)));
         Assert.Equal(PasswordResetLimits.RequestIdMaxLength, MaxLength<PasswordResetEntity>(model, nameof(PasswordResetEntity.RequestId)));

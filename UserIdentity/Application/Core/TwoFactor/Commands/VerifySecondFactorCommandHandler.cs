@@ -78,37 +78,43 @@ public class VerifySecondFactorCommandHandler(
     {
         var registeredApp = command.RegisteredApp;
 
-        var secondStep = await _getSecondStepTicketQueryHandler.GetItemAsync(
-            new GetSecondStepTicketQuery(command.Ticket, registeredApp, SignInStep.SecondFactor),
-            cancellationToken
-        );
-
-        var user = secondStep.User;
-        var loginTicket = secondStep.LoginTicket;
-
-        var userDto = await _userRepository.GetUserDtoAsync(user.Id, registeredApp.AppName, cancellationToken);
-
-        var signInSettings = (
-            await _getSignInSettingsQueryHandler.GetItemAsync(new GetSignInSettingsQuery(registeredApp.Id), cancellationToken)
-        ).SignInSettings;
-
-        if (AllowedTwoFactorMethods.InUse(signInSettings, userDto?.TwoFactorMethod) is not { } method)
-            throw new InvalidDataException(ErrorMessages.Codes.NotAccepted);
-
-        var outcome = await CheckCodeAsync(command, user, loginTicket, method, cancellationToken);
-
-        if (outcome == CodeCheckOutcome.WrongCode)
-        {
-            await _recordFailedSignInCommandHandler.CreateItemAsync(new RecordFailedSignInCommand(user, true), user.Id, cancellationToken);
-            throw new InvalidDataException(ErrorMessages.Codes.NotAccepted);
-        }
-
-        CodeOutcomes.EnsureVerified(outcome);
-
         await _unitOfWork.BeginTransactionAsync(cancellationToken);
 
         try
         {
+            var secondStep = await _getSecondStepTicketQueryHandler.GetItemAsync(
+                new GetSecondStepTicketQuery(command.Ticket, registeredApp, SignInStep.SecondFactor),
+                cancellationToken
+            );
+
+            var user = secondStep.User;
+            var loginTicket = secondStep.LoginTicket;
+
+            var userDto = await _userRepository.GetUserDtoAsync(user.Id, registeredApp.AppName, cancellationToken);
+
+            var signInSettings = (
+                await _getSignInSettingsQueryHandler.GetItemAsync(new GetSignInSettingsQuery(registeredApp.Id), cancellationToken)
+            ).SignInSettings;
+
+            if (AllowedTwoFactorMethods.InUse(signInSettings, userDto?.TwoFactorMethod) is not { } method)
+                throw new InvalidDataException(ErrorMessages.Codes.NotAccepted);
+
+            var outcome = await CheckCodeAsync(command, user, loginTicket, method, cancellationToken);
+
+            if (outcome == CodeCheckOutcome.WrongCode)
+            {
+                await _recordFailedSignInCommandHandler.CreateItemAsync(
+                    new RecordFailedSignInCommand(user, true),
+                    user.Id,
+                    cancellationToken
+                );
+                await _unitOfWork.CommitTransactionAsync(cancellationToken);
+
+                throw new InvalidDataException(ErrorMessages.Codes.NotAccepted);
+            }
+
+            CodeOutcomes.EnsureVerified(outcome);
+
             _loginTicketRepository.RemoveEntityItem(loginTicket);
 
             var vm = await _signInUserCommandHandler.CreateItemAsync(

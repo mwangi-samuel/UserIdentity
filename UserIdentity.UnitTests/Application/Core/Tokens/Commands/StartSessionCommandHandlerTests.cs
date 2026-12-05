@@ -100,7 +100,7 @@ public class StartSessionCommandHandlerTests
 
     private Task<UserTokenViewModel> StartSessionAsync() =>
         new StartSessionCommandHandler(
-            Options.Create(new RefreshTokenSettings { ValidForSeconds = 3600 }),
+            Options.Create(new RefreshTokenSettings { ValidForSeconds = 3600, SessionLifetimeSeconds = 7200 }),
             _createAccessTokenCommandHandler,
             _refreshTokenRepository,
             _tokenFactory,

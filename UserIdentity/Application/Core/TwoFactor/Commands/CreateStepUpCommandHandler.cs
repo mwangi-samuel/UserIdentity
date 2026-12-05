@@ -63,56 +63,72 @@ public class CreateStepUpCommandHandler(
         CancellationToken cancellationToken = default
     )
     {
-        var stepUpUser = await _getStepUpUserQueryHandler.GetItemAsync(
-            new GetStepUpUserQuery(command.UserId, command.RegisteredApp),
-            cancellationToken
-        );
+        await _unitOfWork.BeginTransactionAsync(cancellationToken);
 
-        var user = stepUpUser.User;
-        var now = _timeProvider.GetUtcNow().UtcDateTime;
-
-        var pendingStepUp =
-            stepUpUser.Method == TwoFactorMethod.Authenticator
-                ? null
-                : await _stepUpRepository.GetPendingEntityAsync(user.Id, command.RegisteredApp.Id, now, cancellationToken);
-
-        var outcome = await CheckCodeAsync(command, user, stepUpUser.Method, pendingStepUp, cancellationToken);
-
-        if (outcome == CodeCheckOutcome.WrongCode)
+        try
         {
-            await _recordFailedSignInCommandHandler.CreateItemAsync(new RecordFailedSignInCommand(user, true), user.Id, cancellationToken);
-            throw new InvalidDataException(ErrorMessages.Codes.NotAccepted);
-        }
+            var stepUpUser = await _getStepUpUserQueryHandler.GetItemAsync(
+                new GetStepUpUserQuery(command.UserId, command.RegisteredApp),
+                cancellationToken
+            );
 
-        CodeOutcomes.EnsureVerified(outcome);
+            var user = stepUpUser.User;
+            var now = _timeProvider.GetUtcNow().UtcDateTime;
 
-        var ticket = _tokenFactory.GenerateToken();
-        var stepUp =
-            pendingStepUp
-            ?? new StepUpEntity
+            var pendingStepUp =
+                stepUpUser.Method == TwoFactorMethod.Authenticator
+                    ? null
+                    : await _stepUpRepository.GetPendingEntityAsync(user.Id, command.RegisteredApp.Id, now, cancellationToken);
+
+            var outcome = await CheckCodeAsync(command, user, stepUpUser.Method, pendingStepUp, cancellationToken);
+
+            if (outcome == CodeCheckOutcome.WrongCode)
             {
-                Id = Guid.CreateVersion7(),
-                UserId = user.Id,
-                AppId = command.RegisteredApp.Id,
-            };
+                await _recordFailedSignInCommandHandler.CreateItemAsync(
+                    new RecordFailedSignInCommand(user, true),
+                    user.Id,
+                    cancellationToken
+                );
+                await _unitOfWork.CommitTransactionAsync(cancellationToken);
 
-        stepUp.Ticket = _tokenFactory.HashToken(ticket);
-        stepUp.Expires = now.AddSeconds(_twoFactorSettings.StepUpTicketLifetimeSeconds);
+                throw new InvalidDataException(ErrorMessages.Codes.NotAccepted);
+            }
 
-        if (pendingStepUp is null)
-        {
-            stepUp.SetEntityAuditFields(user.Id, now);
-            _stepUpRepository.CreateEntityItem(stepUp);
+            CodeOutcomes.EnsureVerified(outcome);
+
+            var ticket = _tokenFactory.GenerateToken();
+            var stepUp =
+                pendingStepUp
+                ?? new StepUpEntity
+                {
+                    Id = Guid.CreateVersion7(),
+                    UserId = user.Id,
+                    AppId = command.RegisteredApp.Id,
+                };
+
+            stepUp.Ticket = _tokenFactory.HashToken(ticket);
+            stepUp.Expires = now.AddSeconds(_twoFactorSettings.StepUpTicketLifetimeSeconds);
+
+            if (pendingStepUp is null)
+            {
+                stepUp.SetEntityAuditFields(user.Id, now);
+                _stepUpRepository.CreateEntityItem(stepUp);
+            }
+            else
+            {
+                stepUp.UpdateEntityAuditFields(user.Id, now);
+                _stepUpRepository.UpdateEntityItem(stepUp);
+            }
+
+            await _unitOfWork.CommitTransactionAsync(cancellationToken);
+
+            return new StepUpViewModel { Ticket = ticket, ExpiresAt = stepUp.Expires };
         }
-        else
+        catch
         {
-            stepUp.UpdateEntityAuditFields(user.Id, now);
-            _stepUpRepository.UpdateEntityItem(stepUp);
+            await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            throw;
         }
-
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return new StepUpViewModel { Ticket = ticket, ExpiresAt = stepUp.Expires };
     }
 
     private async Task<CodeCheckOutcome> CheckCodeAsync(

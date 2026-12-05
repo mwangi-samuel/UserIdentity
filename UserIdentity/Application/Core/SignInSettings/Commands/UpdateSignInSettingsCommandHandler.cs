@@ -85,8 +85,7 @@ public class UpdateSignInSettingsCommandHandler(
             cancellationToken
         );
 
-        if ((entity?.Version ?? Guid.Empty) != command.Version)
-            throw new Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException(ErrorMessages.SignInSettings.StaleVersion);
+        ConcurrencyVersion.EnsureCurrent(command.Version, entity?.Version ?? Guid.Empty);
 
         var isNew = entity is null;
 

@@ -11,7 +11,9 @@ using PolyzenKit.Common.Settings;
 using PolyzenKit.Domain.Entities;
 using PolyzenKit.Domain.Entities.RegisteredApps;
 using PolyzenKit.Persistence.Repositories;
+using UserIdentity.Application.Core.TwoFactor.Queries;
 using UserIdentity.Application.Core.TwoFactor.Shared;
+using UserIdentity.Application.Core.TwoFactor.ViewModels;
 using UserIdentity.Application.Core.Users.Shared;
 using UserIdentity.Application.Core.Users.ViewModels;
 using UserIdentity.Common.Enums;
@@ -33,12 +35,17 @@ public record ResetUserTwoFactorCommand : IBaseCommand
     [JsonIgnore]
     public UserChanger Changer { get; internal set; } = null!;
 
+    [JsonIgnore]
+    public int ChangerAppId { get; internal set; }
+
     [
         Required,
         StringLength(UserLimits.EmailMaxLength),
         RegularExpression(ValidationPatterns.Email, ErrorMessage = ErrorMessages.Users.InvalidEmail)
     ]
     public string Email { get; init; } = null!;
+
+    public string? Ticket { get; init; }
 }
 
 public class ResetUserTwoFactorCommandHandler(
@@ -50,9 +57,11 @@ public class ResetUserTwoFactorCommandHandler(
     IRefreshTokenRepository refreshTokenRepository,
     ILoginTicketRepository loginTicketRepository,
     ICreateItemCommandHandler<CreateOutboxMessageCommand, OutboxMessageViewModel> createOutboxMessageCommandHandler,
+    IGetItemQueryHandler<GetStepUpQuery, StepUpViewModel> getStepUpQueryHandler,
     TimeProvider timeProvider
 ) : IUpdateItemCommandHandler<ResetUserTwoFactorCommand, UserViewModel>
 {
+    private readonly IGetItemQueryHandler<GetStepUpQuery, StepUpViewModel> _getStepUpQueryHandler = getStepUpQueryHandler;
     private readonly RoleSettings _roleSettings = roleSettingsOptions.Value;
     private readonly UserManager<IdentityUser> _userManager = userManager;
     private readonly IUnitOfWork _unitOfWork = unitOfWork;
@@ -82,6 +91,12 @@ public class ResetUserTwoFactorCommandHandler(
             command.Changer,
             cancellationToken
         );
+
+        if (!command.Changer.IsUser(user.Id))
+            await _getStepUpQueryHandler.GetItemAsync(
+                new GetStepUpQuery(command.Ticket, command.Changer.UserId, command.ChangerAppId),
+                cancellationToken
+            );
 
         var userDetails = await _userRepository.GetEntityItemAsync(user.Id, cancellationToken);
         var previousMethod = userDetails.TwoFactorMethod;

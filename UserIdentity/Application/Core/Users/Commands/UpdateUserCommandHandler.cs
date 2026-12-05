@@ -7,10 +7,13 @@ using PolyzenKit.Application.Core.Interfaces;
 using PolyzenKit.Application.Core.Messages.Commands;
 using PolyzenKit.Application.Core.Messages.ViewModels;
 using PolyzenKit.Common.Exceptions;
+using PolyzenKit.Common.Extensions;
 using PolyzenKit.Common.Settings;
 using PolyzenKit.Domain.Entities;
 using PolyzenKit.Domain.Entities.RegisteredApps;
 using PolyzenKit.Persistence.Repositories;
+using UserIdentity.Application.Core.TwoFactor.Queries;
+using UserIdentity.Application.Core.TwoFactor.ViewModels;
 using UserIdentity.Application.Core.Users.Shared;
 using UserIdentity.Application.Core.Users.ViewModels;
 using UserIdentity.Common.Enums;
@@ -33,6 +36,9 @@ public record UpdateUserCommand : IBaseCommand
     public UserChanger Changer { get; internal set; } = null!;
 
     [JsonIgnore]
+    public int ChangerAppId { get; internal set; }
+
+    [JsonIgnore]
     public RequestContext RequestContext { get; internal set; } = new();
 
     [Required, StringLength(UserLimits.FirstNameMaxLength)]
@@ -43,6 +49,8 @@ public record UpdateUserCommand : IBaseCommand
 
     [StringLength(UserLimits.PhoneNumberMaxLength)]
     public string? PhoneNumber { get; init; }
+
+    public string? Ticket { get; init; }
 }
 
 public class UpdateUserCommandHandler(
@@ -52,9 +60,11 @@ public class UpdateUserCommandHandler(
     IUserRepository userRepository,
     IUserRegisteredAppRepository userRegisteredAppRepository,
     ICreateItemCommandHandler<CreateOutboxMessageCommand, OutboxMessageViewModel> createOutboxMessageCommandHandler,
+    IGetItemQueryHandler<GetStepUpQuery, StepUpViewModel> getStepUpQueryHandler,
     TimeProvider timeProvider
 ) : IUpdateItemCommandHandler<UpdateUserCommand, UserViewModel>
 {
+    private readonly IGetItemQueryHandler<GetStepUpQuery, StepUpViewModel> _getStepUpQueryHandler = getStepUpQueryHandler;
     private readonly RoleSettings _roleSettings = roleSettingsOptions.Value;
     private readonly UserManager<IdentityUser> _userManager = userManager;
     private readonly IUnitOfWork _unitOfWork = unitOfWork;
@@ -84,11 +94,17 @@ public class UpdateUserCommandHandler(
         );
 
         var userDetails = await _userRepository.GetEntityItemAsync(user.Id, cancellationToken);
-        var phoneNumber = string.IsNullOrWhiteSpace(command.PhoneNumber) ? null : command.PhoneNumber;
+        var phoneNumber = command.PhoneNumber.NullIfWhiteSpace();
         var phoneChanged = !string.Equals(phoneNumber, user.PhoneNumber, StringComparison.Ordinal);
 
         if (phoneChanged && userDetails.TwoFactorMethod == TwoFactorMethod.Sms)
             throw new IllegalOperationException(ErrorMessages.Users.PhoneUsedForTwoFactor);
+
+        if (phoneChanged && !command.Changer.IsUser(user.Id))
+            await _getStepUpQueryHandler.GetItemAsync(
+                new GetStepUpQuery(command.Ticket, command.Changer.UserId, command.ChangerAppId),
+                cancellationToken
+            );
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
 

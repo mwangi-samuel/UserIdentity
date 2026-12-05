@@ -1,5 +1,4 @@
 ﻿using Microsoft.EntityFrameworkCore;
-using PolyzenKit.Common.Extensions;
 using PolyzenKit.Persistence.Repositories;
 using UserIdentity.Domain.PasswordResets;
 
@@ -15,11 +14,14 @@ public class PasswordResetRepository(AppDbContext dbContext)
         CancellationToken cancellationToken = default
     )
     {
-        var requestId = ObjectExtensions.RequireNonNullValue(entity.RequestId, nameof(entity.RequestId));
+        ArgumentNullException.ThrowIfNull(entity.RequestId);
 
-        var existingEntity = await DbSet.SingleOrDefaultAsync(e => e.RequestId == requestId && e.AppId == entity.AppId, cancellationToken);
+        var existingEntity = await DbSet.SingleOrDefaultAsync(
+            e => e.RequestId == entity.RequestId && e.AppId == entity.AppId,
+            cancellationToken
+        );
 
-        return queryCondition.Apply(existingEntity, requestId);
+        return queryCondition.Apply(existingEntity, entity.RequestId);
     }
 
     public async Task<(DateTime? LatestCreatedAt, int CountCreatedAfter)> GetRequestHistoryAsync(

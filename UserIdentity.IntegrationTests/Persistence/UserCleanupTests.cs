@@ -22,7 +22,7 @@ namespace UserIdentity.IntegrationTests.Persistence;
 public class UserCleanupTests(TestingWebAppFactory testingWebAppFactory, ITestOutputHelper outputHelper)
     : BaseIntegrationTests(testingWebAppFactory, outputHelper)
 {
-    private void SeedAgedUser(bool emailConfirmed)
+    private void SeedAgedUser(bool emailConfirmed, bool activated = false)
     {
         var identityUser = TestDbHelper.CreateIdentityUser();
         identityUser.EmailConfirmed = emailConfirmed;
@@ -30,6 +30,7 @@ public class UserCleanupTests(TestingWebAppFactory testingWebAppFactory, ITestOu
 
         var userEntity = TestDbHelper.CreateUserEntity();
         userEntity.CreatedAt = DateTime.UtcNow.AddDays(-40);
+        userEntity.ActivatedAt = activated ? DateTime.UtcNow.AddDays(-39) : null;
         TestDbHelper.UpdateUserEntity(userEntity);
     }
 
@@ -57,6 +58,19 @@ public class UserCleanupTests(TestingWebAppFactory testingWebAppFactory, ITestOu
     {
         // Arrange
         SeedAgedUser(emailConfirmed: true);
+
+        // Act
+        await DeleteUnconfirmedUsersAsync();
+
+        // Assert
+        Assert.NotNull(TestDbHelper.GetIdentityUserWithNoTracking(UserSettingHelper.UserId));
+    }
+
+    [Fact]
+    public async Task DeleteUnconfirmedUsers_Keeps_An_Activated_User_Whose_Email_Is_No_Longer_Confirmed()
+    {
+        // Arrange
+        SeedAgedUser(emailConfirmed: false, activated: true);
 
         // Act
         await DeleteUnconfirmedUsersAsync();

@@ -87,14 +87,14 @@ public class CreateStepUpCommandHandlerTests
         Assert.Equal(1, stepUp.AppId);
         Assert.Equal("hashed-ticket", stepUp.Ticket);
         Assert.Equal(_now.AddSeconds(300), stepUp.Expires);
-        A.CallTo(() => _unitOfWork.SaveChangesAsync(A<CancellationToken>._)).MustHaveHappenedOnceExactly();
+        A.CallTo(() => _unitOfWork.CommitTransactionAsync(A<CancellationToken>._)).MustHaveHappenedOnceExactly();
         A.CallTo(_codeCheckService).MustNotHaveHappened();
         A.CallTo(() => _stepUpRepository.GetPendingEntityAsync(A<string>._, A<int>._, A<DateTime>._, A<CancellationToken>._))
             .MustNotHaveHappened();
     }
 
     [Fact]
-    public async Task A_Wrong_Authenticator_Code_Counts_As_A_Failed_Second_Step_And_Saves_Nothing()
+    public async Task A_Wrong_Authenticator_Code_Counts_As_A_Failed_Second_Step_And_Stores_No_Ticket()
     {
         // Arrange
         SetUpMethod(TwoFactorMethod.Authenticator);
@@ -115,7 +115,7 @@ public class CreateStepUpCommandHandlerTests
             )
             .MustHaveHappenedOnceExactly();
         A.CallTo(() => _stepUpRepository.CreateEntityItem(A<StepUpEntity>._)).MustNotHaveHappened();
-        A.CallTo(() => _unitOfWork.SaveChangesAsync(A<CancellationToken>._)).MustNotHaveHappened();
+        A.CallTo(() => _unitOfWork.CommitTransactionAsync(A<CancellationToken>._)).MustHaveHappenedOnceExactly();
     }
 
     [Theory]
@@ -147,7 +147,7 @@ public class CreateStepUpCommandHandlerTests
             .MustHaveHappenedOnceExactly();
         A.CallTo(() => _stepUpRepository.UpdateEntityItem(_pendingStepUp))
             .MustHaveHappenedOnceExactly()
-            .Then(A.CallTo(() => _unitOfWork.SaveChangesAsync(A<CancellationToken>._)).MustHaveHappenedOnceExactly());
+            .Then(A.CallTo(() => _unitOfWork.CommitTransactionAsync(A<CancellationToken>._)).MustHaveHappenedOnceExactly());
         A.CallTo(() => _stepUpRepository.CreateEntityItem(A<StepUpEntity>._)).MustNotHaveHappened();
         A.CallTo(_recordFailedSignInCommandHandler).MustNotHaveHappened();
     }
@@ -174,7 +174,7 @@ public class CreateStepUpCommandHandlerTests
                 )
             )
             .MustHaveHappenedOnceExactly();
-        A.CallTo(() => _unitOfWork.SaveChangesAsync(A<CancellationToken>._)).MustNotHaveHappened();
+        A.CallTo(() => _unitOfWork.CommitTransactionAsync(A<CancellationToken>._)).MustHaveHappenedOnceExactly();
     }
 
     [Theory]
@@ -194,7 +194,7 @@ public class CreateStepUpCommandHandlerTests
 
         Assert.Equal(ErrorMessages.Codes.NotAccepted, exception.Message);
         A.CallTo(_recordFailedSignInCommandHandler).MustNotHaveHappened();
-        A.CallTo(() => _unitOfWork.SaveChangesAsync(A<CancellationToken>._)).MustNotHaveHappened();
+        A.CallTo(() => _unitOfWork.CommitTransactionAsync(A<CancellationToken>._)).MustNotHaveHappened();
     }
 
     [Fact]
@@ -223,7 +223,7 @@ public class CreateStepUpCommandHandlerTests
             .MustHaveHappenedOnceExactly();
         A.CallTo(_recordFailedSignInCommandHandler).MustNotHaveHappened();
         A.CallTo(() => _stepUpRepository.CreateEntityItem(A<StepUpEntity>._)).MustNotHaveHappened();
-        A.CallTo(() => _unitOfWork.SaveChangesAsync(A<CancellationToken>._)).MustNotHaveHappened();
+        A.CallTo(() => _unitOfWork.CommitTransactionAsync(A<CancellationToken>._)).MustNotHaveHappened();
     }
 
     [Fact]

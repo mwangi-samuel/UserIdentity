@@ -1,5 +1,6 @@
 ﻿using PolyzenKit.Application.Core;
 using PolyzenKit.Application.Core.Interfaces;
+using PolyzenKit.Common.Extensions;
 using PolyzenKit.Common.Paging;
 using UserIdentity.Application.Core.InviteCodes.ViewModels;
 using UserIdentity.Persistence.Repositories.InviteCodes;
@@ -26,7 +27,7 @@ public class GetInviteCodesQueryHandler(IInviteCodeRepository inviteCodeReposito
 
     public async Task<InviteCodesViewModel> GetItemsAsync(GetInviteCodesQuery query, CancellationToken cancellationToken = default)
     {
-        var search = string.IsNullOrWhiteSpace(query.Search) ? null : query.Search.Trim();
+        var search = query.Search.TrimToNull();
         var page = await _inviteCodeRepository.SearchEntityDtosByAppIdAsync(
             query.AppId,
             search,

@@ -766,6 +766,36 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
     }
 
     [Fact]
+    public async Task Register_With_The_Email_Of_Another_Apps_Account_Answers_The_Same_And_Sends_Nothing()
+    {
+        // Arrange
+        TestDbHelper.SeedDatabase();
+        var otherAppUserId = TestDbHelper.CreateUserOfApp(TestingWebAppFactory.OtherAppName);
+        const string otherAppUserEmail = "other.app.user@example.com";
+
+        // Act
+        var response = await HttpClient.SendNoAuthRequestAsync(
+            HttpMethod.Post,
+            _baseUri + "/register",
+            new
+            {
+                UserSettingHelper.FirstName,
+                UserName = "someone.else",
+                UserEmail = otherAppUserEmail,
+                UserSettingHelper.UserPassword,
+            }
+        );
+
+        // Assert
+        var jsonObject = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync());
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal("ConfirmEmail", $"{jsonObject?["nextStep"]}");
+        Assert.Equal(0, TestDbHelper.CountAccountLimitEvents(otherAppUserId, AccountLimitKind.SignUpAttemptNotice));
+        Assert.Null(await FindMessageSentToAsync(NatsTestHelper.SignUpAttemptedSubject, otherAppUserEmail, TimeSpan.FromSeconds(1)));
+    }
+
+    [Fact]
     public async Task Register_With_A_Taken_User_Name_Or_Email_For_An_App_Without_Confirmation_Gives_One_Generic_Error()
     {
         // Arrange

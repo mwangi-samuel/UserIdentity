@@ -9,6 +9,8 @@ using PolyzenKit.Common.Exceptions;
 using PolyzenKit.Common.Settings;
 using PolyzenKit.Domain.Entities.RegisteredApps;
 using PolyzenKit.Persistence.Repositories;
+using UserIdentity.Application.Core.TwoFactor.Queries;
+using UserIdentity.Application.Core.TwoFactor.ViewModels;
 using UserIdentity.Application.Core.Users.Commands;
 using UserIdentity.Application.Core.Users.Shared;
 using UserIdentity.Common.Enums;
@@ -25,6 +27,9 @@ public class UpdateUserCommandHandlerTests
 {
     private static readonly DateTime _now = new(2026, 11, 11, 12, 0, 0, DateTimeKind.Utc);
 
+    private readonly IGetItemQueryHandler<GetStepUpQuery, StepUpViewModel> _getStepUpQueryHandler = A.Fake<
+        IGetItemQueryHandler<GetStepUpQuery, StepUpViewModel>
+    >();
     private readonly UserManager<IdentityUser> _userManager = IdentityFakes.UserManager();
     private readonly IUnitOfWork _unitOfWork = A.Fake<IUnitOfWork>();
     private readonly IUserRepository _userRepository = A.Fake<IUserRepository>();
@@ -152,6 +157,52 @@ public class UpdateUserCommandHandlerTests
         A.CallTo(() => _unitOfWork.BeginTransactionAsync(A<CancellationToken>._)).MustNotHaveHappened();
     }
 
+    [Fact]
+    public async Task An_Admins_Phone_Change_Needs_Their_Step_Up_And_Changes_Nothing_Without_It()
+    {
+        // Arrange
+        A.CallTo(() => _getStepUpQueryHandler.GetItemAsync(A<GetStepUpQuery>._, A<CancellationToken>._))
+            .Throws(new IllegalOperationException("confirm first"));
+
+        // Act & Assert
+        await Assert.ThrowsAsync<IllegalOperationException>(() =>
+            GetHandler()
+                .UpdateItemAsync(
+                    GetCommand("Old", "Name", "+254700000222") with
+                    {
+                        Changer = new UserChanger("admin-id", false),
+                        ChangerAppId = 7,
+                        Ticket = "ticket",
+                    },
+                    "admin-id",
+                    TestContext.Current.CancellationToken
+                )
+        );
+
+        A.CallTo(() => _getStepUpQueryHandler.GetItemAsync(new GetStepUpQuery("ticket", "admin-id", 7), A<CancellationToken>._))
+            .MustHaveHappenedOnceExactly();
+        A.CallTo(() => _unitOfWork.BeginTransactionAsync(A<CancellationToken>._)).MustNotHaveHappened();
+    }
+
+    [Fact]
+    public async Task An_Admins_Name_Change_Needs_No_Step_Up()
+    {
+        // Act
+        await GetHandler()
+            .UpdateItemAsync(
+                GetCommand("New", "Name", "+254700000111") with
+                {
+                    Changer = new UserChanger("admin-id", false),
+                },
+                "admin-id",
+                TestContext.Current.CancellationToken
+            );
+
+        // Assert
+        A.CallTo(() => _getStepUpQueryHandler.GetItemAsync(A<GetStepUpQuery>._, A<CancellationToken>._)).MustNotHaveHappened();
+        A.CallTo(() => _unitOfWork.CommitTransactionAsync(A<CancellationToken>._)).MustHaveHappenedOnceExactly();
+    }
+
     private UpdateUserCommand GetCommand(string firstName, string? lastName, string? phoneNumber) =>
         new()
         {
@@ -171,6 +222,7 @@ public class UpdateUserCommandHandlerTests
             _userRepository,
             _userRegisteredAppRepository,
             _createOutboxMessageCommandHandler,
+            _getStepUpQueryHandler,
             new FakeTimeProvider(_now)
         );
 }

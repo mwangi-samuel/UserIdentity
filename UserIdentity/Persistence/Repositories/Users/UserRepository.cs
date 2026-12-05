@@ -92,6 +92,11 @@ public class UserRepository(AppDbContext appDbContext) : EntityRepository<UserEn
         return entities.SingleOrDefault();
     }
 
+    public async Task ActivateAsync(string userId, DateTime activatedAt, CancellationToken cancellationToken = default) =>
+        await _appDbContext
+            .AppUser.Where(e => e.Id == userId && e.ActivatedAt == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(e => e.ActivatedAt, activatedAt), cancellationToken);
+
     public void ClearTrackedEntities() => _appDbContext.ChangeTracker.Clear();
 
     public async Task<List<UserEntity>> GetUnconfirmedEntityItemsCreatedBeforeAsync(
@@ -101,14 +106,13 @@ public class UserRepository(AppDbContext appDbContext) : EntityRepository<UserEn
     )
     {
         return await _appDbContext
-            .AppUser.Where(e => e.CreatedAt < createdBefore)
+            .AppUser.Where(e => e.ActivatedAt == null && e.CreatedAt < createdBefore)
             .Where(e =>
                 !_appDbContext.UserRegisteredApp.Any(link =>
                     link.UserId == e.Id
                     && !_appDbContext.AppSignInSettings.Any(settings => settings.AppId == link.AppId && settings.RequireConfirmedAccount)
                 )
             )
-            .Join(_appDbContext.Users.Where(u => !u.EmailConfirmed && !u.PhoneNumberConfirmed), e => e.Id, u => u.Id, (e, _) => e)
             .OrderBy(e => e.CreatedAt)
             .Take(count)
             .ToListAsync(cancellationToken);

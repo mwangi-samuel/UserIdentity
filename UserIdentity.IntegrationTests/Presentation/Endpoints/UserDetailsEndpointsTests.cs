@@ -114,7 +114,12 @@ public class UserDetailsEndpointsTests(TestingWebAppFactory testingWebAppFactory
         var response = await SendAsUserAsync(
             HttpMethod.Put,
             $"/{targetUserId}",
-            new { FirstName = "Helped", PhoneNumber = NewPhoneNumber }
+            new
+            {
+                FirstName = "Helped",
+                PhoneNumber = NewPhoneNumber,
+                Ticket = TestDbHelper.CreateStepUpTicket(UserSettingHelper.UserId),
+            }
         );
 
         // Assert
@@ -126,6 +131,26 @@ public class UserDetailsEndpointsTests(TestingWebAppFactory testingWebAppFactory
         Assert.Equal(nameof(ContactChange.Phone), data?.Change);
         Assert.Null(data?.Device);
         Assert.Null(data?.IpAddress);
+    }
+
+    [Fact]
+    public async Task An_Admins_Phone_Or_Email_Change_Without_A_Step_Up_Ticket_Is_Refused()
+    {
+        // Arrange
+        TestDbHelper.SeedDatabase();
+        TestDbHelper.ConfigureIdentityUserAsAdmin();
+
+        var targetUserId = TestDbHelper.CreateUserOfApp(RegisteredApp.AppName);
+
+        // Act
+        var phone = await SendAsUserAsync(HttpMethod.Put, $"/{targetUserId}", new { FirstName = "Helped", PhoneNumber = NewPhoneNumber });
+        var email = await SendAsUserAsync(HttpMethod.Post, $"/{targetUserId}/email", new { Email = NewEmail });
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NotAcceptable, phone.Response.StatusCode);
+        Assert.Equal(HttpStatusCode.NotAcceptable, email.Response.StatusCode);
+        Assert.Null(TestDbHelper.GetIdentityUserWithNoTracking(targetUserId)?.PhoneNumber);
+        Assert.Equal(OtherUserEmail, TestDbHelper.GetIdentityUserWithNoTracking(targetUserId)?.Email);
     }
 
     [Theory]
@@ -411,7 +436,11 @@ public class UserDetailsEndpointsTests(TestingWebAppFactory testingWebAppFactory
         var targetUserId = TestDbHelper.CreateUserOfApp(RegisteredApp.AppName);
 
         // Act
-        var response = await SendAsUserAsync(HttpMethod.Post, $"/{targetUserId}/email", new { Email = NewEmail });
+        var response = await SendAsUserAsync(
+            HttpMethod.Post,
+            $"/{targetUserId}/email",
+            new { Email = NewEmail, Ticket = TestDbHelper.CreateStepUpTicket(UserSettingHelper.UserId) }
+        );
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.Response.StatusCode);
@@ -440,7 +469,11 @@ public class UserDetailsEndpointsTests(TestingWebAppFactory testingWebAppFactory
         var targetUserId = TestDbHelper.CreateUserOfApp(RegisteredApp.AppName);
 
         // Act
-        var response = await SendAsUserAsync(HttpMethod.Post, $"/{targetUserId}/email", new { Email = UserSettingHelper.UserEmail });
+        var response = await SendAsUserAsync(
+            HttpMethod.Post,
+            $"/{targetUserId}/email",
+            new { Email = UserSettingHelper.UserEmail, Ticket = TestDbHelper.CreateStepUpTicket(UserSettingHelper.UserId) }
+        );
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.Response.StatusCode);

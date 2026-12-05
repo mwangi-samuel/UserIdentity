@@ -196,7 +196,7 @@ public class ConfirmTwoFactorSetupCommandHandlerTests
     }
 
     [Fact]
-    public async Task A_Wrong_Authenticator_Code_Counts_Toward_Lockout_And_Saves_Nothing()
+    public async Task A_Wrong_Authenticator_Code_Counts_Toward_Lockout_And_Saves_Only_The_Failure()
     {
         // Arrange
         _loginTicket.Method = TwoFactorMethod.Authenticator;
@@ -215,7 +215,8 @@ public class ConfirmTwoFactorSetupCommandHandlerTests
                     A<CancellationToken>._
                 )
             )
-            .MustHaveHappenedOnceExactly();
+            .MustHaveHappenedOnceExactly()
+            .Then(A.CallTo(() => _unitOfWork.CommitTransactionAsync(A<CancellationToken>._)).MustHaveHappenedOnceExactly());
         A.CallTo(() => _userManager.SetTwoFactorEnabledAsync(A<IdentityUser>._, A<bool>._)).MustNotHaveHappened();
     }
 
