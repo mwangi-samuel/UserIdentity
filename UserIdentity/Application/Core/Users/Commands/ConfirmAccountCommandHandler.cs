@@ -65,12 +65,12 @@ public class ConfirmAccountCommandHandler(
             cancellationToken
         );
 
-        var user =
+        var hasPendingCode =
             LoginTicketValidity.IsUsable(loginTicket, SignInStep.ConfirmEmail, _timeProvider.GetUtcNow().UtcDateTime)
             && loginTicket.CodeAction is not null
-            && loginTicket.CodeCorrelationId is not null
-                ? await _userManager.FindByIdAsync(loginTicket.UserId)
-                : null;
+            && loginTicket.CodeCorrelationId is not null;
+
+        var user = hasPendingCode ? await _userManager.FindByIdAsync(loginTicket!.UserId) : null;
 
         if (user is null)
         {
@@ -85,7 +85,9 @@ public class ConfirmAccountCommandHandler(
             throw new InvalidDataException(ErrorMessages.Codes.NotAccepted);
         }
 
-        if (await _userManager.IsLockedOutAsync(user))
+        var isLockedOut = await _userManager.IsLockedOutAsync(user);
+
+        if (isLockedOut)
             throw new InvalidCredentialException($"User {user.Id} is locked out");
 
         var outcome = await _codeCheckService.CheckAsync(

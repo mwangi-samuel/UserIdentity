@@ -139,7 +139,9 @@ public class RegisterUserCommandHandler(
         {
             (var newUser, var inviteCodeEntity) = await PrepareUserAsync(command, registeredApp, signInSettings, cancellationToken);
 
-            if (await FindExistingUserAsync(newUser) is not null)
+            var existingUser = await FindExistingUserAsync(newUser);
+
+            if (existingUser is not null)
                 throw RecordExistsException.ForIdentifier(newUser.Email ?? command.UserName);
 
             var userDetails = await CreateAccountAsync(
@@ -164,8 +166,15 @@ public class RegisterUserCommandHandler(
         }
     }
 
-    private async Task<AppSignInSettingsDto> GetSignInSettingsAsync(RegisteredAppDto registeredApp, CancellationToken cancellationToken) =>
-        (await _getSignInSettingsQueryHandler.GetItemAsync(new GetSignInSettingsQuery(registeredApp.Id), cancellationToken)).SignInSettings;
+    private async Task<AppSignInSettingsDto> GetSignInSettingsAsync(RegisteredAppDto registeredApp, CancellationToken cancellationToken)
+    {
+        var signInSettingsViewModel = await _getSignInSettingsQueryHandler.GetItemAsync(
+            new GetSignInSettingsQuery(registeredApp.Id),
+            cancellationToken
+        );
+
+        return signInSettingsViewModel.SignInSettings;
+    }
 
     private async Task<(IdentityUser NewUser, InviteCodeEntity? InviteCode)> PrepareUserAsync(
         RegisterUserInput input,
@@ -197,11 +206,12 @@ public class RegisterUserCommandHandler(
             );
 
             // A missing, wrong or used code gets the same answer, so sign-up never says whether an email has an invite
-            if (
-                inviteCodeEntity is null
-                || inviteCodeEntity.Applied
-                || !string.Equals(input.InviteCode, inviteCodeEntity.InviteCode, StringComparison.OrdinalIgnoreCase)
-            )
+            if (inviteCodeEntity is null)
+                throw new InvalidDataException(ErrorMessages.Users.InviteCodeRequired);
+
+            var matchesInviteCode = string.Equals(input.InviteCode, inviteCodeEntity.InviteCode, StringComparison.OrdinalIgnoreCase);
+
+            if (inviteCodeEntity.Applied || !matchesInviteCode)
                 throw new InvalidDataException(ErrorMessages.Users.InviteCodeRequired);
         }
 
@@ -221,9 +231,12 @@ public class RegisterUserCommandHandler(
         return (newUser, inviteCodeEntity);
     }
 
-    private async Task<IdentityUser?> FindExistingUserAsync(IdentityUser newUser) =>
-        (newUser.Email is null ? null : await _userManager.FindByEmailAsync(newUser.Email))
-        ?? await _userManager.FindByNameAsync(newUser.UserName!);
+    private async Task<IdentityUser?> FindExistingUserAsync(IdentityUser newUser)
+    {
+        var emailOwner = newUser.Email is null ? null : await _userManager.FindByEmailAsync(newUser.Email);
+
+        return emailOwner ?? await _userManager.FindByNameAsync(newUser.UserName!);
+    }
 
     private async Task<AuthUserViewModel> SignUpAsync(
         RegisterUserCommand command,
@@ -360,15 +373,25 @@ public class RegisterUserCommandHandler(
     {
         var userDefaultRole = AppRoleNames.DefaultRole(registeredApp.AppName, signInSettings);
 
-        if (userDefaultRole is not null && await _roleManager.FindByNameAsync(userDefaultRole) == null)
-            if (!(await _roleManager.CreateAsync(new IdentityRole { Name = userDefaultRole })).Succeeded)
-                throw new RecordCreationException($"Role {userDefaultRole} wasn't created");
+        if (userDefaultRole is not null)
+        {
+            var defaultRole = await _roleManager.FindByNameAsync(userDefaultRole);
+
+            if (defaultRole == null)
+            {
+                var createRoleResult = await _roleManager.CreateAsync(new IdentityRole { Name = userDefaultRole });
+
+                if (!createRoleResult.Succeeded)
+                    throw new RecordCreationException($"Role {userDefaultRole} wasn't created");
+            }
+        }
 
         var identityResult = await _userManager.CreateAsync(newUser);
 
         if (!identityResult.Succeeded)
         {
-            var errors = string.Join(" ", identityResult.Errors.Select(e => e.Description));
+            var errorDescriptions = identityResult.Errors.Select(e => e.Description);
+            var errors = string.Join(" ", errorDescriptions);
             throw new InvalidDataException(errors);
         }
 
@@ -383,8 +406,13 @@ public class RegisterUserCommandHandler(
             roleNames.Add(role.Name!);
         }
 
-        if (roleNames.Count > 0 && !(await _userManager.AddToRolesAsync(newUser, roleNames)).Succeeded)
-            throw new RecordCreationException($"Roles {string.Join(", ", roleNames)} weren't added to user {newUser.Id}");
+        if (roleNames.Count > 0)
+        {
+            var addRolesResult = await _userManager.AddToRolesAsync(newUser, roleNames);
+
+            if (!addRolesResult.Succeeded)
+                throw new RecordCreationException($"Roles {string.Join(", ", roleNames)} weren't added to user {newUser.Id}");
+        }
 
         var userDetails = new UserEntity
         {

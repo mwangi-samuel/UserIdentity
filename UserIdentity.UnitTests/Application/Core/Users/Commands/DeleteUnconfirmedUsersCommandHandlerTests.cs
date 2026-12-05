@@ -131,13 +131,13 @@ public class DeleteUnconfirmedUsersCommandHandlerTests
         var nextUser = new UserEntity { Id = Guid.NewGuid().ToString() };
         var changedIdentityUser = new IdentityUser { Id = changedUser.Id };
         var nextIdentityUser = new IdentityUser { Id = nextUser.Id };
+        var concurrencyFailure = IdentityResult.Failed(new IdentityErrorDescriber().ConcurrencyFailure());
 
         A.CallTo(() => _userRepository.GetUnconfirmedEntityItemsCreatedBeforeAsync(A<DateTime>._, A<int>._, A<CancellationToken>._))
             .Returns([changedUser, nextUser]);
         A.CallTo(() => _userManager.FindByIdAsync(changedUser.Id)).Returns(changedIdentityUser);
         A.CallTo(() => _userManager.FindByIdAsync(nextUser.Id)).Returns(nextIdentityUser);
-        A.CallTo(() => _userManager.DeleteAsync(changedIdentityUser))
-            .Returns(IdentityResult.Failed(new IdentityErrorDescriber().ConcurrencyFailure()));
+        A.CallTo(() => _userManager.DeleteAsync(changedIdentityUser)).Returns(concurrencyFailure);
         A.CallTo(() => _userManager.DeleteAsync(nextIdentityUser)).Returns(IdentityResult.Success);
 
         // Act

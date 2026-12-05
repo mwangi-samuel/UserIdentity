@@ -119,7 +119,8 @@ public class UserDeletionEndpointsTests(TestingWebAppFactory testingWebAppFactor
         Assert.Equal(HttpStatusCode.OK, deletion.Response.StatusCode);
         Assert.Null(TestDbHelper.GetIdentityUserWithNoTracking(targetUserId));
 
-        var data = (await FindDeletionNoticeAsync(targetUserId))?.GetData<UserMessageData>();
+        var notice = await FindDeletionNoticeAsync(targetUserId);
+        var data = notice?.GetData<UserMessageData>();
 
         Assert.NotNull(data?.DeletedAt);
         Assert.Null(data?.Device);
@@ -209,7 +210,9 @@ public class UserDeletionEndpointsTests(TestingWebAppFactory testingWebAppFactor
         Assert.Equal(ErrorMessages.Codes.NotAccepted, $"{response.Body["error"]?["message"]}");
         Assert.Equal(1, TestDbHelper.GetIdentityUserWithNoTracking(UserSettingHelper.UserId)?.AccessFailedCount);
         Assert.Equal(1, TestDbHelper.CountAccountLimitEvents(UserSettingHelper.UserId, AccountLimitKind.FailedSecondStep));
-        Assert.Null(Assert.Single(TestDbHelper.GetStepUpEntitiesWithNoTracking(UserSettingHelper.UserId)).Ticket);
+        var stepUps = TestDbHelper.GetStepUpEntitiesWithNoTracking(UserSettingHelper.UserId);
+
+        Assert.Null(Assert.Single(stepUps).Ticket);
     }
 
     [Fact]
@@ -307,9 +310,13 @@ public class UserDeletionEndpointsTests(TestingWebAppFactory testingWebAppFactor
         var userManager = ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
         var user = await userManager.FindByIdAsync(UserSettingHelper.UserId);
 
-        Assert.True((await userManager.ResetAuthenticatorKeyAsync(user!)).Succeeded);
+        var resetResult = await userManager.ResetAuthenticatorKeyAsync(user!);
 
-        return (await userManager.GetAuthenticatorKeyAsync(user!))!;
+        Assert.True(resetResult.Succeeded);
+
+        var key = await userManager.GetAuthenticatorKeyAsync(user!);
+
+        return key!;
     }
 
     private async Task<string> LoginAsync()
@@ -319,8 +326,12 @@ public class UserDeletionEndpointsTests(TestingWebAppFactory testingWebAppFactor
         return accessToken;
     }
 
-    private async Task<(HttpResponseMessage Response, JObject Body)> SendAsUserAsync(HttpMethod method, string path, object? body = null) =>
-        await SendAsync(await LoginAsync(), method, path, body);
+    private async Task<(HttpResponseMessage Response, JObject Body)> SendAsUserAsync(HttpMethod method, string path, object? body = null)
+    {
+        var accessToken = await LoginAsync();
+
+        return await SendAsync(accessToken, method, path, body);
+    }
 
     private async Task<(HttpResponseMessage Response, JObject Body)> SendAsync(
         string accessToken,
@@ -338,6 +349,9 @@ public class UserDeletionEndpointsTests(TestingWebAppFactory testingWebAppFactor
 
         var response = await HttpClient.SendAsync(httpRequest, TestContext.Current.CancellationToken);
 
-        return (response, SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync()) ?? []);
+        var responseString = await response.ValidateRequestResponseAsync();
+        var responseBody = SerDeHelper.Deserialize<JObject>(responseString) ?? [];
+
+        return (response, responseBody);
     }
 }

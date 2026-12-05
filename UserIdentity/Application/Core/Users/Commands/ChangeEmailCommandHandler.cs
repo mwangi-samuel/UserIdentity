@@ -101,12 +101,13 @@ public class ChangeEmailCommandHandler(
     )
     {
         var appName = command.RegisteredApp.AppName;
+        var existingUser = await _userManager.FindByIdAsync(command.UserId);
 
         var user = await UserChangeAccess.EnsureAllowedAsync(
             _userManager,
             _userRegisteredAppRepository,
             _roleSettings,
-            await _userManager.FindByIdAsync(command.UserId),
+            existingUser,
             command.UserId,
             appName,
             command.Changer,
@@ -178,31 +179,38 @@ public class ChangeEmailCommandHandler(
 
         _emailChangeRepository.CreateEntityItem(emailChange);
 
-        var codeSent = isTaken
-            ? !(
-                await _createAccountLimitEventCommandHandler.CreateItemAsync(
-                    new CreateAccountLimitEventCommand(user.Id, AccountLimitKind.LoginCodeSent),
-                    user.Id,
-                    cancellationToken
-                )
-            ).IsReached
-            : (
-                await _sendLoginCodeCommandHandler.CreateItemAsync(
-                    new SendLoginCodeCommand
-                    {
-                        UserId = user.Id,
-                        UserDetails = userDetails,
-                        AppName = command.RegisteredApp.AppName,
-                        Purpose = LoginCodePurpose.ChangeEmail,
-                        CorrelationId = emailChange.Id.ToString(),
-                        ExpiresAt = emailChange.Expires,
-                        Email = newEmail,
-                        RequestContext = command.RequestContext,
-                    },
-                    user.Id,
-                    cancellationToken
-                )
-            ).Sent;
+        bool codeSent;
+
+        if (isTaken)
+        {
+            var loginCodesSent = await _createAccountLimitEventCommandHandler.CreateItemAsync(
+                new CreateAccountLimitEventCommand(user.Id, AccountLimitKind.LoginCodeSent),
+                user.Id,
+                cancellationToken
+            );
+
+            codeSent = !loginCodesSent.IsReached;
+        }
+        else
+        {
+            var loginCode = await _sendLoginCodeCommandHandler.CreateItemAsync(
+                new SendLoginCodeCommand
+                {
+                    UserId = user.Id,
+                    UserDetails = userDetails,
+                    AppName = command.RegisteredApp.AppName,
+                    Purpose = LoginCodePurpose.ChangeEmail,
+                    CorrelationId = emailChange.Id.ToString(),
+                    ExpiresAt = emailChange.Expires,
+                    Email = newEmail,
+                    RequestContext = command.RequestContext,
+                },
+                user.Id,
+                cancellationToken
+            );
+
+            codeSent = loginCode.Sent;
+        }
 
         if (!codeSent)
             throw new IllegalOperationException(ErrorMessages.Users.TooManyCodes);
@@ -227,29 +235,38 @@ public class ChangeEmailCommandHandler(
 
         await UserEmailUpdate.ApplyAsync(_userManager, user, newEmail, false);
 
+        var contactChangeNotice = UserMessages.ContactChange(
+            oldEmail,
+            string.IsNullOrWhiteSpace(oldEmail) ? user.PhoneNumber : null,
+            userDetails,
+            command.RegisteredApp.AppName,
+            ContactChange.Email,
+            new RequestContext(),
+            _timeProvider.GetUtcNow().UtcDateTime
+        );
+
         await _createOutboxMessageCommandHandler.CreateItemAsync(
-            new CreateOutboxMessageCommand(
-                UserMessages.ContactChanged,
-                UserMessages.ContactChange(
-                    oldEmail,
-                    string.IsNullOrWhiteSpace(oldEmail) ? user.PhoneNumber : null,
-                    userDetails,
-                    command.RegisteredApp.AppName,
-                    ContactChange.Email,
-                    new RequestContext(),
-                    _timeProvider.GetUtcNow().UtcDateTime
-                )
-            ),
+            new CreateOutboxMessageCommand(UserMessages.ContactChanged, contactChangeNotice),
             userId,
             cancellationToken
         );
 
-        return new EmailChangeViewModel { User = await GetUserDtoAsync(user, command.RegisteredApp.AppName, cancellationToken) };
+        var updatedUserDetails = await GetUserDtoAsync(user, command.RegisteredApp.AppName, cancellationToken);
+
+        return new EmailChangeViewModel { User = updatedUserDetails };
     }
 
-    private async Task<bool> IsTakenAsync(string newEmail, IdentityUser user) =>
-        (await _userManager.FindByEmailAsync(newEmail) is { } emailOwner && emailOwner.Id != user.Id)
-        || (await _userManager.FindByNameAsync(newEmail) is { } userNameOwner && userNameOwner.Id != user.Id);
+    private async Task<bool> IsTakenAsync(string newEmail, IdentityUser user)
+    {
+        var emailOwner = await _userManager.FindByEmailAsync(newEmail);
+
+        if (emailOwner is not null && emailOwner.Id != user.Id)
+            return true;
+
+        var userNameOwner = await _userManager.FindByNameAsync(newEmail);
+
+        return userNameOwner is not null && userNameOwner.Id != user.Id;
+    }
 
     private async Task<UserDto> GetUserDtoAsync(IdentityUser user, string appName, CancellationToken cancellationToken) =>
         await _userRepository.GetUserDtoAsync(user.Id, appName, cancellationToken) ?? throw NoRecordException.ForIdentifier(user.Id);

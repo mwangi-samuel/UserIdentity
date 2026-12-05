@@ -31,8 +31,10 @@ public class SessionEndpointsTests(TestingWebAppFactory testingWebAppFactory, IT
 
         var sessions = response.Body["sessions"]?.Children().ToList() ?? [];
 
+        var sessionIds = sessions.Select(session => $"{session["id"]}").Order();
+
         Assert.Equal(2, sessions.Count);
-        Assert.Equal([$"{SessionId(firstToken)}", $"{SessionId(secondToken)}"], sessions.Select(session => $"{session["id"]}").Order());
+        Assert.Equal([$"{SessionId(firstToken)}", $"{SessionId(secondToken)}"], sessionIds);
         Assert.Equal($"{SessionId(secondToken)}", $"{Assert.Single(sessions, session => (bool?)session["current"] == true)["id"]}");
         Assert.All(sessions, session => Assert.Equal(Device, $"{session["device"]}"));
     }
@@ -51,8 +53,12 @@ public class SessionEndpointsTests(TestingWebAppFactory testingWebAppFactory, IT
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.Response.StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, await RefreshAsync(first));
-        Assert.Equal(HttpStatusCode.OK, await RefreshAsync(second));
+
+        var firstRefresh = await RefreshAsync(first);
+        var secondRefresh = await RefreshAsync(second);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, firstRefresh);
+        Assert.Equal(HttpStatusCode.OK, secondRefresh);
     }
 
     [Fact]
@@ -85,13 +91,18 @@ public class SessionEndpointsTests(TestingWebAppFactory testingWebAppFactory, IT
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.Response.StatusCode);
-        Assert.Equal(
-            [SessionId(current.AccessToken)],
-            TestDbHelper.GetRefreshTokenEntitiesWithNoTracking(UserSettingHelper.UserId).Select(token => token.Id)
-        );
-        Assert.Equal(HttpStatusCode.Unauthorized, await RefreshAsync(first));
-        Assert.Equal(HttpStatusCode.Unauthorized, await RefreshAsync(second));
-        Assert.Equal(HttpStatusCode.OK, await RefreshAsync(current));
+
+        var sessionIds = TestDbHelper.GetRefreshTokenEntitiesWithNoTracking(UserSettingHelper.UserId).Select(token => token.Id);
+
+        Assert.Equal([SessionId(current.AccessToken)], sessionIds);
+
+        var firstRefresh = await RefreshAsync(first);
+        var secondRefresh = await RefreshAsync(second);
+        var currentRefresh = await RefreshAsync(current);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, firstRefresh);
+        Assert.Equal(HttpStatusCode.Unauthorized, secondRefresh);
+        Assert.Equal(HttpStatusCode.OK, currentRefresh);
     }
 
     [Fact]
@@ -110,7 +121,10 @@ public class SessionEndpointsTests(TestingWebAppFactory testingWebAppFactory, IT
         // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, reused);
         Assert.Empty(TestDbHelper.GetRefreshTokenEntitiesWithNoTracking(UserSettingHelper.UserId));
-        Assert.Equal(HttpStatusCode.Unauthorized, await RefreshAsync(third));
+
+        var thirdRefresh = await RefreshAsync(third);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, thirdRefresh);
     }
 
     [Fact]
@@ -141,7 +155,8 @@ public class SessionEndpointsTests(TestingWebAppFactory testingWebAppFactory, IT
         );
 
         var response = await HttpClient.SendAsync(httpRequest, TestContext.Current.CancellationToken);
-        var userToken = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync())?["userToken"];
+        var responseString = await response.ValidateRequestResponseAsync();
+        var userToken = SerDeHelper.Deserialize<JObject>(responseString)?["userToken"];
 
         var accessToken = $"{userToken?["accessToken"]?["token"]}";
         var refreshToken = $"{userToken?["refreshToken"]}";
@@ -159,7 +174,8 @@ public class SessionEndpointsTests(TestingWebAppFactory testingWebAppFactory, IT
             $"{BaseUri}/refresh-token",
             new { session.AccessToken, session.RefreshToken }
         );
-        var userToken = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync())?["userToken"];
+        var responseString = await response.ValidateRequestResponseAsync();
+        var userToken = SerDeHelper.Deserialize<JObject>(responseString)?["userToken"];
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
@@ -185,6 +201,9 @@ public class SessionEndpointsTests(TestingWebAppFactory testingWebAppFactory, IT
 
         var response = await HttpClient.SendAsync(httpRequest, TestContext.Current.CancellationToken);
 
-        return (response, SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync()) ?? []);
+        var responseString = await response.ValidateRequestResponseAsync();
+        var responseBody = SerDeHelper.Deserialize<JObject>(responseString) ?? [];
+
+        return (response, responseBody);
     }
 }

@@ -26,8 +26,12 @@ public class ProtectedUserStore(AppDbContext context, IAppSecretProtector appSec
     public override Task SetAuthenticatorKeyAsync(IdentityUser user, string key, CancellationToken cancellationToken) =>
         base.SetAuthenticatorKeyAsync(user, _appSecretProtector.Protect(key), cancellationToken);
 
-    public override async Task<string?> GetAuthenticatorKeyAsync(IdentityUser user, CancellationToken cancellationToken) =>
-        await base.GetAuthenticatorKeyAsync(user, cancellationToken) is { } storedKey ? _appSecretProtector.Unprotect(storedKey) : null;
+    public override async Task<string?> GetAuthenticatorKeyAsync(IdentityUser user, CancellationToken cancellationToken)
+    {
+        var storedKey = await base.GetAuthenticatorKeyAsync(user, cancellationToken);
+
+        return storedKey is null ? null : _appSecretProtector.Unprotect(storedKey);
+    }
 
     public override Task ReplaceCodesAsync(IdentityUser user, IEnumerable<string> recoveryCodes, CancellationToken cancellationToken)
     {
@@ -54,8 +58,12 @@ public class ProtectedUserStore(AppDbContext context, IAppSecretProtector appSec
         return true;
     }
 
-    public override async Task<int> CountCodesAsync(IdentityUser user, CancellationToken cancellationToken) =>
-        (await GetRecoveryCodesAsync(user, cancellationToken)).Count;
+    public override async Task<int> CountCodesAsync(IdentityUser user, CancellationToken cancellationToken)
+    {
+        var recoveryCodes = await GetRecoveryCodesAsync(user, cancellationToken);
+
+        return recoveryCodes.Count;
+    }
 
     private async Task<List<string>> GetRecoveryCodesAsync(IdentityUser user, CancellationToken cancellationToken)
     {

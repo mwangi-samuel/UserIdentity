@@ -92,9 +92,11 @@ public class VerifySecondFactorCommandHandler(
 
             var userDto = await _userRepository.GetUserDtoAsync(user.Id, registeredApp.AppName, cancellationToken);
 
-            var signInSettings = (
-                await _getSignInSettingsQueryHandler.GetItemAsync(new GetSignInSettingsQuery(registeredApp.Id), cancellationToken)
-            ).SignInSettings;
+            var signInSettingsViewModel = await _getSignInSettingsQueryHandler.GetItemAsync(
+                new GetSignInSettingsQuery(registeredApp.Id),
+                cancellationToken
+            );
+            var signInSettings = signInSettingsViewModel.SignInSettings;
 
             if (AllowedTwoFactorMethods.InUse(signInSettings, userDto?.TwoFactorMethod) is not { } method)
                 throw new InvalidDataException(ErrorMessages.Codes.NotAccepted);
@@ -117,10 +119,12 @@ public class VerifySecondFactorCommandHandler(
 
             _loginTicketRepository.RemoveEntityItem(loginTicket);
 
+            var passedWithEmailCode = method == TwoFactorMethod.Email && command.RecoveryCode is null;
+
             var vm = await _signInUserCommandHandler.CreateItemAsync(
                 new SignInUserCommand(user, registeredApp, command.RequestContext)
                 {
-                    EmailProven = loginTicket.EmailProven || (method == TwoFactorMethod.Email && command.RecoveryCode is null),
+                    EmailProven = loginTicket.EmailProven || passedWithEmailCode,
                     SecondFactorPassed = true,
                 },
                 user.Id,
@@ -147,14 +151,18 @@ public class VerifySecondFactorCommandHandler(
     )
     {
         if (command.RecoveryCode is { } recoveryCode)
-            return (await _userManager.RedeemTwoFactorRecoveryCodeAsync(user, recoveryCode.Trim())).Succeeded
-                ? CodeCheckOutcome.Verified
-                : CodeCheckOutcome.WrongCode;
+        {
+            var redeemResult = await _userManager.RedeemTwoFactorRecoveryCodeAsync(user, recoveryCode.Trim());
+
+            return redeemResult.Succeeded ? CodeCheckOutcome.Verified : CodeCheckOutcome.WrongCode;
+        }
 
         if (method == TwoFactorMethod.Authenticator)
-            return await AuthenticatorCodes.IsValidAsync(_userManager, user, command.Code!)
-                ? CodeCheckOutcome.Verified
-                : CodeCheckOutcome.WrongCode;
+        {
+            var isValid = await AuthenticatorCodes.IsValidAsync(_userManager, user, command.Code!);
+
+            return isValid ? CodeCheckOutcome.Verified : CodeCheckOutcome.WrongCode;
+        }
 
         if (loginTicket.CodeAction is null || loginTicket.CodeCorrelationId is null)
             return CodeCheckOutcome.NotFound;

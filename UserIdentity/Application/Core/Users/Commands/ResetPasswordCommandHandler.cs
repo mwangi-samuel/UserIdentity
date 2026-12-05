@@ -76,14 +76,16 @@ public class ResetPasswordCommandHandler(
 
         var existingUser = await _userManager.FindByNameAsync(command.UserName) ?? await _userManager.FindByEmailAsync(command.UserName);
 
-        if (
-            existingUser is null
-            || !await _userRegisteredAppRepository.IsUserRegisteredForAppAsync(
-                existingUser.Id,
-                command.RegisteredApp.AppName,
-                cancellationToken
-            )
-        )
+        if (existingUser is null)
+            return vm;
+
+        var isRegisteredForApp = await _userRegisteredAppRepository.IsUserRegisteredForAppAsync(
+            existingUser.Id,
+            command.RegisteredApp.AppName,
+            cancellationToken
+        );
+
+        if (!isRegisteredForApp)
             return vm;
 
         await UnitOfWork.BeginTransactionAsync(cancellationToken);
@@ -100,11 +102,10 @@ public class ResetPasswordCommandHandler(
             );
 
             // Each request gets its own code and attempts, so the requests per day cap the guesses per day
-            if (
-                userEntity is null
-                || latestCreatedAt > now.AddSeconds(-_passwordResetSettings.RequestCooldownSeconds)
-                || requestsInWindow >= _passwordResetSettings.MaxRequestsPerDay
-            )
+            var isCoolingDown = latestCreatedAt > now.AddSeconds(-_passwordResetSettings.RequestCooldownSeconds);
+            var isOverDailyLimit = requestsInWindow >= _passwordResetSettings.MaxRequestsPerDay;
+
+            if (userEntity is null || isCoolingDown || isOverDailyLimit)
             {
                 await UnitOfWork.RollbackTransactionAsync(CancellationToken.None);
 

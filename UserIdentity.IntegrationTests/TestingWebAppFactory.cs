@@ -138,11 +138,10 @@ public class TestingWebAppFactory : WebApplicationFactory<Program>, IAsyncLifeti
     {
         await using var scope = Services.CreateAsyncScope();
 
-        var registeredApp = (
-            await scope
-                .ServiceProvider.GetRequiredService<IGetItemQueryHandler<GetRegisteredAppQuery, RegisteredAppViewModel>>()
-                .GetItemAsync(new GetRegisteredAppQuery { AppName = appName }, cancellationToken)
-        ).RegisteredApp;
+        var registeredAppViewModel = await scope
+            .ServiceProvider.GetRequiredService<IGetItemQueryHandler<GetRegisteredAppQuery, RegisteredAppViewModel>>()
+            .GetItemAsync(new GetRegisteredAppQuery { AppName = appName }, cancellationToken);
+        var registeredApp = registeredAppViewModel.RegisteredApp;
         var current = await scope
             .ServiceProvider.GetRequiredService<IGetItemQueryHandler<GetSignInSettingsQuery, SignInSettingsViewModel>>()
             .GetItemAsync(new GetSignInSettingsQuery(registeredApp.Id), cancellationToken);

@@ -65,7 +65,9 @@ public class DeleteUnconfirmedUsersCommandHandler(
 
         try
         {
-            foreach (var inviteCode in await _inviteCodeRepository.GetAppliedEntityItemsForUserAsync(entity.Id, cancellationToken))
+            var appliedInviteCodes = await _inviteCodeRepository.GetAppliedEntityItemsForUserAsync(entity.Id, cancellationToken);
+
+            foreach (var inviteCode in appliedInviteCodes)
             {
                 inviteCode.Applied = false;
                 inviteCode.UpdateEntityAuditFields(userId, _timeProvider.GetUtcNow().UtcDateTime);
@@ -86,7 +88,10 @@ public class DeleteUnconfirmedUsersCommandHandler(
             }
 
             if (!result.Succeeded)
-                throw new InvalidOperationException(string.Join(" ", result.Errors.Select(e => e.Description)));
+            {
+                var errorDescriptions = result.Errors.Select(e => e.Description);
+                throw new InvalidOperationException(string.Join(" ", errorDescriptions));
+            }
 
             await _unitOfWork.CommitTransactionAsync(cancellationToken);
         }

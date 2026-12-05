@@ -49,16 +49,18 @@ public class UpdateRoleCommandHandler(
         if (command.AppName is not null && !AppRoleNames.IsAppRole(roleName, command.AppName))
             throw new InvalidDataException(ErrorMessages.Roles.NameOutsideApp(AppRoleNames.Prefix(command.AppName)));
 
-        if (
-            command.AppName is not null
-            && (
-                AppRoleNames.IsAppAdminRole(role.Name, command.AppName, _roleSettings)
-                || AppRoleNames.IsAppAdminRole(roleName, command.AppName, _roleSettings)
-            )
-        )
-            throw new IllegalOperationException(ErrorMessages.Roles.AdminRoleNotManaged);
+        if (command.AppName is not null)
+        {
+            var isAdminRole = AppRoleNames.IsAppAdminRole(role.Name, command.AppName, _roleSettings);
+            var becomesAdminRole = AppRoleNames.IsAppAdminRole(roleName, command.AppName, _roleSettings);
 
-        foreach (var inviteCode in await _inviteCodeRepository.GetUnusedEntityItemsByRoleAsync(role.Name!, cancellationToken))
+            if (isAdminRole || becomesAdminRole)
+                throw new IllegalOperationException(ErrorMessages.Roles.AdminRoleNotManaged);
+        }
+
+        var unusedInviteCodes = await _inviteCodeRepository.GetUnusedEntityItemsByRoleAsync(role.Name!, cancellationToken);
+
+        foreach (var inviteCode in unusedInviteCodes)
         {
             inviteCode.Role = roleName;
             inviteCode.UpdateEntityAuditFields(userId, _timeProvider.GetUtcNow().UtcDateTime);

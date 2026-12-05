@@ -38,6 +38,8 @@ public class CreateWaitListCommandHandler(IUnitOfWork unitOfWork, IWaitListRepos
 
         await CreateEntityItemAsync(entity, userId, cancellationToken);
 
-        return new WaitListViewModel { WaitList = await Repository.GetEntityDtoByIdAsync(entity.Id, cancellationToken) };
+        var waitList = await Repository.GetEntityDtoByIdAsync(entity.Id, cancellationToken);
+
+        return new WaitListViewModel { WaitList = waitList };
     }
 }

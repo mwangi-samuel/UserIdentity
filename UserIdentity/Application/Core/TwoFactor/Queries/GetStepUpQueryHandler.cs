@@ -21,15 +21,20 @@ public class GetStepUpQueryHandler(ITokenFactory tokenFactory, IStepUpRepository
 
     public async Task<StepUpViewModel> GetItemAsync(GetStepUpQuery query, CancellationToken cancellationToken = default)
     {
-        var stepUp = string.IsNullOrWhiteSpace(query.Ticket)
-            ? null
-            : await _stepUpRepository.GetEntityByAlternateIdAsync(
-                new StepUpEntity { Ticket = _tokenFactory.HashToken(query.Ticket), AppId = query.AppId },
-                QueryCondition.MayOrMayNotExist,
-                cancellationToken
-            );
+        var stepUp =
+            (
+                string.IsNullOrWhiteSpace(query.Ticket)
+                    ? null
+                    : await _stepUpRepository.GetEntityByAlternateIdAsync(
+                        new StepUpEntity { Ticket = _tokenFactory.HashToken(query.Ticket), AppId = query.AppId },
+                        QueryCondition.MayOrMayNotExist,
+                        cancellationToken
+                    )
+            ) ?? throw new IllegalOperationException(ErrorMessages.TwoFactor.ConfirmFirst);
+        var isOtherUsers = stepUp.UserId != query.UserId;
+        var isExpired = stepUp.Expires <= _timeProvider.GetUtcNow().UtcDateTime;
 
-        if (stepUp is null || stepUp.UserId != query.UserId || stepUp.Expires <= _timeProvider.GetUtcNow().UtcDateTime)
+        if (isOtherUsers || isExpired)
             throw new IllegalOperationException(ErrorMessages.TwoFactor.ConfirmFirst);
 
         return new StepUpViewModel { Ticket = query.Ticket!, ExpiresAt = stepUp.Expires };

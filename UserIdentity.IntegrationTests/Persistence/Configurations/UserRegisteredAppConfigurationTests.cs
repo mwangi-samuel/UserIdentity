@@ -23,7 +23,9 @@ public class UserRegisteredAppConfigurationTests(TestingWebAppFactory testingWeb
         using var scope = _testingWebAppFactory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        context.UserRegisteredApp.Add(BuildLink(TestDbHelper.GetRegisteredAppEntityByAppName(RegisteredApp.AppName).Id));
+        var registeredApp = TestDbHelper.GetRegisteredAppEntityByAppName(RegisteredApp.AppName);
+
+        context.UserRegisteredApp.Add(BuildLink(registeredApp.Id));
 
         // Act & Assert
         await Assert.ThrowsAsync<RecordExistsException>(() => context.SaveChangesAsync(TestContext.Current.CancellationToken));
@@ -39,7 +41,9 @@ public class UserRegisteredAppConfigurationTests(TestingWebAppFactory testingWeb
         using var scope = _testingWebAppFactory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        context.UserRegisteredApp.Add(BuildLink(TestDbHelper.GetRegisteredAppEntityByAppName(TestingWebAppFactory.OtherAppName).Id));
+        var otherApp = TestDbHelper.GetRegisteredAppEntityByAppName(TestingWebAppFactory.OtherAppName);
+
+        context.UserRegisteredApp.Add(BuildLink(otherApp.Id));
 
         // Act
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);

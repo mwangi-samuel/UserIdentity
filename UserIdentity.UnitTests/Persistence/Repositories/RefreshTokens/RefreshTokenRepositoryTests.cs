@@ -267,7 +267,8 @@ public class RefreshTokenRepositoryTests
         );
 
         // Assert
-        Assert.Equal([usedLater.Id, neverRefreshed.Id], result.Select(token => token.Id));
+        var tokenIds = result.Select(token => token.Id);
+        Assert.Equal([usedLater.Id, neverRefreshed.Id], tokenIds);
         Assert.All(result, token => Assert.Equal(EntityState.Detached, context.Entry(token).State));
     }
 

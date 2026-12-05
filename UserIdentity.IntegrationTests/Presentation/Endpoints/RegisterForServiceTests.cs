@@ -32,7 +32,8 @@ public class RegisterForServiceTests(TestingWebAppFactory testingWebAppFactory, 
         var response = await HttpClient.SendAsync(httpRequest, TestContext.Current.CancellationToken);
 
         // Assert
-        var jsonObject = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync());
+        var responseString = await response.ValidateRequestResponseAsync();
+        var jsonObject = SerDeHelper.Deserialize<JObject>(responseString);
         var userId = $"{jsonObject?["user"]?["id"]}";
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -45,17 +46,24 @@ public class RegisterForServiceTests(TestingWebAppFactory testingWebAppFactory, 
         Assert.NotNull(TestDbHelper.GetIdentityUserRole(TestDbHelper.DefaultRole, userId));
         Assert.Equal(0, TestDbHelper.CountLoginTicketEntities(userId));
         Assert.Equal(0, TestDbHelper.CountOutboxMessages());
-        Assert.Null(await NatsTestHelper.FindMessageAsync(NatsTestHelper.UserRegisteredSubject, userId, TimeSpan.FromSeconds(1)));
+
+        var welcomeMessage = await NatsTestHelper.FindMessageAsync(NatsTestHelper.UserRegisteredSubject, userId, TimeSpan.FromSeconds(1));
+
+        Assert.Null(welcomeMessage);
     }
 
     [Fact]
     public async Task The_Backends_Frontend_Signs_In_Straight_Away_And_Confirms_The_Email_With_A_Login_Code()
     {
         // Arrange
-        await HttpClient.SendAsync(
-            await TestBackend.CreateSignedRequestAsync(HttpMethod.Post, RegisterForServiceUri, SignUpBody(), RegisteredApp.AppName),
-            TestContext.Current.CancellationToken
+        var signUpRequest = await TestBackend.CreateSignedRequestAsync(
+            HttpMethod.Post,
+            RegisterForServiceUri,
+            SignUpBody(),
+            RegisteredApp.AppName
         );
+
+        await HttpClient.SendAsync(signUpRequest, TestContext.Current.CancellationToken);
 
         // Act
         var response = await HttpClient.SendNoAuthRequestAsync(
@@ -65,36 +73,43 @@ public class RegisterForServiceTests(TestingWebAppFactory testingWebAppFactory, 
         );
 
         // Assert
-        var jsonObject = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync());
+        var responseString = await response.ValidateRequestResponseAsync();
+        var jsonObject = SerDeHelper.Deserialize<JObject>(responseString);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("ConfirmEmail", $"{jsonObject?["nextStep"]}");
         Assert.Equal("m***@example.com", $"{jsonObject?["codeSentTo"]}");
-        Assert.NotNull(await FindMessageSentToAsync(NatsTestHelper.LoginCodeRequestedSubject, UserEmail));
+
+        var loginCode = await FindMessageSentToAsync(NatsTestHelper.LoginCodeRequestedSubject, UserEmail);
+
+        Assert.NotNull(loginCode);
     }
 
     [Fact]
     public async Task A_Taken_Email_Is_Refused_Explicitly()
     {
         // Arrange
-        await HttpClient.SendAsync(
-            await TestBackend.CreateSignedRequestAsync(HttpMethod.Post, RegisterForServiceUri, SignUpBody(), RegisteredApp.AppName),
-            TestContext.Current.CancellationToken
+        var firstRequest = await TestBackend.CreateSignedRequestAsync(
+            HttpMethod.Post,
+            RegisterForServiceUri,
+            SignUpBody(),
+            RegisteredApp.AppName
         );
+
+        await HttpClient.SendAsync(firstRequest, TestContext.Current.CancellationToken);
 
         // Act
-        var response = await HttpClient.SendAsync(
-            await TestBackend.CreateSignedRequestAsync(
-                HttpMethod.Post,
-                RegisterForServiceUri,
-                SignUpBody("another.name"),
-                RegisteredApp.AppName
-            ),
-            TestContext.Current.CancellationToken
+        var secondRequest = await TestBackend.CreateSignedRequestAsync(
+            HttpMethod.Post,
+            RegisterForServiceUri,
+            SignUpBody("another.name"),
+            RegisteredApp.AppName
         );
+        var response = await HttpClient.SendAsync(secondRequest, TestContext.Current.CancellationToken);
 
         // Assert
-        var jsonObject = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync());
+        var responseString = await response.ValidateRequestResponseAsync();
+        var jsonObject = SerDeHelper.Deserialize<JObject>(responseString);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal($"A record identified with - {UserEmail} - exists", $"{jsonObject?["error"]?["message"]}");
@@ -117,13 +132,17 @@ public class RegisterForServiceTests(TestingWebAppFactory testingWebAppFactory, 
         );
 
         // Act
-        var response = await HttpClient.SendAsync(
-            await TestBackend.CreateSignedRequestAsync(HttpMethod.Post, RegisterForServiceUri, SignUpBody(), RegisteredApp.AppName),
-            TestContext.Current.CancellationToken
+        var httpRequest = await TestBackend.CreateSignedRequestAsync(
+            HttpMethod.Post,
+            RegisterForServiceUri,
+            SignUpBody(),
+            RegisteredApp.AppName
         );
+        var response = await HttpClient.SendAsync(httpRequest, TestContext.Current.CancellationToken);
 
         // Assert
-        var jsonObject = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync());
+        var responseString = await response.ValidateRequestResponseAsync();
+        var jsonObject = SerDeHelper.Deserialize<JObject>(responseString);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(ErrorMessages.Users.InviteCodeRequired, $"{jsonObject?["error"]?["message"]}");
@@ -160,7 +179,8 @@ public class RegisterForServiceTests(TestingWebAppFactory testingWebAppFactory, 
             SignUpBody(),
             RegisteredApp.AppName
         );
-        httpRequest.Content = new StringContent(JsonConvert.SerializeObject(SignUpBody("changed.name")), Encoding.UTF8, "application/json");
+        var changedBody = JsonConvert.SerializeObject(SignUpBody("changed.name"));
+        httpRequest.Content = new StringContent(changedBody, Encoding.UTF8, "application/json");
 
         // Act
         var response = await HttpClient.SendAsync(httpRequest, TestContext.Current.CancellationToken);
@@ -195,12 +215,10 @@ public class RegisterForServiceTests(TestingWebAppFactory testingWebAppFactory, 
         );
 
         // Act
-        var responses = new[]
-        {
-            await HttpClient.SendAsync(unknownBackend, TestContext.Current.CancellationToken),
-            await HttpClient.SendAsync(otherKey, TestContext.Current.CancellationToken),
-            await HttpClient.SendAsync(otherApp, TestContext.Current.CancellationToken),
-        };
+        var unknownBackendResponse = await HttpClient.SendAsync(unknownBackend, TestContext.Current.CancellationToken);
+        var otherKeyResponse = await HttpClient.SendAsync(otherKey, TestContext.Current.CancellationToken);
+        var otherAppResponse = await HttpClient.SendAsync(otherApp, TestContext.Current.CancellationToken);
+        var responses = new[] { unknownBackendResponse, otherKeyResponse, otherAppResponse };
 
         // Assert
         Assert.All(responses, response => Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode));

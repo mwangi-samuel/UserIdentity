@@ -8,8 +8,15 @@ public class LayerDependencyTests
     private static string ServiceDirectory()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "UserIdentity.slnx")))
+        while (directory is not null)
+        {
+            var solutionPath = Path.Combine(directory.FullName, "UserIdentity.slnx");
+
+            if (File.Exists(solutionPath))
+                break;
+
             directory = directory.Parent;
+        }
 
         return Path.Combine((directory ?? throw new DirectoryNotFoundException("UserIdentity.slnx")).FullName, "UserIdentity");
     }
@@ -34,9 +41,11 @@ public class LayerDependencyTests
     public void Layers_KeepTheirDeclaredDependencies(string layer, string forbidden)
     {
         // Arrange
-        var migrations = Path.Combine(ServiceDirectory(), "Persistence", "Migrations") + Path.DirectorySeparatorChar;
+        var serviceDirectory = ServiceDirectory();
+        var migrations = Path.Combine(serviceDirectory, "Persistence", "Migrations") + Path.DirectorySeparatorChar;
+        var layerDirectory = Path.Combine(serviceDirectory, layer);
         var files = Directory
-            .GetFiles(Path.Combine(ServiceDirectory(), layer), "*.cs", SearchOption.AllDirectories)
+            .GetFiles(layerDirectory, "*.cs", SearchOption.AllDirectories)
             .Where(file => !file.StartsWith(migrations, StringComparison.OrdinalIgnoreCase));
 
         // Act

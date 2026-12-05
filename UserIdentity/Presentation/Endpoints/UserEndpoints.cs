@@ -180,9 +180,11 @@ public static class UserEndpoints
         [FromQuery] bool? emailConfirmed = null
     )
     {
+        var registeredApp = await AdminApp.GetAsync(request, getRegisteredAppHandler, cancellationToken);
+
         var query = new GetUsersQuery
         {
-            RegisteredApp = await AdminApp.GetAsync(request, getRegisteredAppHandler, cancellationToken),
+            RegisteredApp = registeredApp,
             Changer = new UserChanger(request.LoggedInUserId, request.IsGlobalAdmin),
             Search = search,
             Role = role,
@@ -216,11 +218,13 @@ public static class UserEndpoints
         CancellationToken cancellationToken
     )
     {
+        var registeredApp = await AdminApp.GetAsync(request, getRegisteredAppHandler, cancellationToken);
+
         var vm = await handler.GetItemAsync(
             new GetUserByEmailQuery
             {
                 Email = email,
-                RegisteredApp = await AdminApp.GetAsync(request, getRegisteredAppHandler, cancellationToken),
+                RegisteredApp = registeredApp,
                 Changer = new UserChanger(request.LoggedInUserId, request.IsGlobalAdmin),
             },
             cancellationToken
@@ -239,10 +243,13 @@ public static class UserEndpoints
         CancellationToken cancellationToken
     )
     {
+        var registeredApp = await AdminApp.GetAsync(request, getRegisteredAppHandler, cancellationToken);
+        var tokenApp = await TokenApp.GetAsync(request, getRegisteredAppHandler, cancellationToken);
+
         command.UserId = userId;
-        command.RegisteredApp = await AdminApp.GetAsync(request, getRegisteredAppHandler, cancellationToken);
+        command.RegisteredApp = registeredApp;
         command.Changer = new UserChanger(request.LoggedInUserId, request.IsGlobalAdmin);
-        command.ChangerAppId = (await TokenApp.GetAsync(request, getRegisteredAppHandler, cancellationToken)).Id;
+        command.ChangerAppId = tokenApp.Id;
         command.RequestContext = RequestContextReader.Read(httpContext);
 
         var vm = await handler.UpdateItemAsync(command, request.LoggedInUserId, cancellationToken);
@@ -260,10 +267,13 @@ public static class UserEndpoints
         CancellationToken cancellationToken
     )
     {
+        var registeredApp = await AdminApp.GetAsync(request, getRegisteredAppHandler, cancellationToken);
+        var tokenApp = await TokenApp.GetAsync(request, getRegisteredAppHandler, cancellationToken);
+
         command.UserId = userId;
-        command.RegisteredApp = await AdminApp.GetAsync(request, getRegisteredAppHandler, cancellationToken);
+        command.RegisteredApp = registeredApp;
         command.Changer = new UserChanger(request.LoggedInUserId, request.IsGlobalAdmin);
-        command.ChangerAppId = (await TokenApp.GetAsync(request, getRegisteredAppHandler, cancellationToken)).Id;
+        command.ChangerAppId = tokenApp.Id;
         command.RequestContext = RequestContextReader.Read(httpContext);
 
         var vm = await handler.CreateItemAsync(command, request.LoggedInUserId, cancellationToken);
@@ -584,9 +594,12 @@ public static class UserEndpoints
         CancellationToken cancellationToken
     )
     {
-        command.RegisteredApp = await AdminApp.GetAsync(request, getRegisteredAppHandler, cancellationToken);
+        var registeredApp = await AdminApp.GetAsync(request, getRegisteredAppHandler, cancellationToken);
+        var tokenApp = await TokenApp.GetAsync(request, getRegisteredAppHandler, cancellationToken);
+
+        command.RegisteredApp = registeredApp;
         command.Changer = new UserChanger(request.LoggedInUserId, request.IsGlobalAdmin);
-        command.ChangerAppId = (await TokenApp.GetAsync(request, getRegisteredAppHandler, cancellationToken)).Id;
+        command.ChangerAppId = tokenApp.Id;
 
         var vm = await handler.UpdateItemAsync(command, request.LoggedInUserId, cancellationToken);
 
@@ -604,11 +617,13 @@ public static class UserEndpoints
     )
     {
         var deleteCommand = command ?? new DeleteUserCommand();
+        var registeredApp = await AdminApp.GetAsync(request, getRegisteredAppHandler, cancellationToken);
+        var tokenApp = await TokenApp.GetAsync(request, getRegisteredAppHandler, cancellationToken);
 
         deleteCommand.UserId = userId;
-        deleteCommand.RegisteredApp = await AdminApp.GetAsync(request, getRegisteredAppHandler, cancellationToken);
+        deleteCommand.RegisteredApp = registeredApp;
         deleteCommand.Changer = new UserChanger(request.LoggedInUserId, request.IsGlobalAdmin);
-        deleteCommand.ChangerAppId = (await TokenApp.GetAsync(request, getRegisteredAppHandler, cancellationToken)).Id;
+        deleteCommand.ChangerAppId = tokenApp.Id;
         deleteCommand.RequestContext = RequestContextReader.Read(httpContext);
 
         var vm = await handler.DeleteItemAsync(deleteCommand, request.LoggedInUserId, cancellationToken);
@@ -660,11 +675,13 @@ public static class UserEndpoints
         CancellationToken cancellationToken
     )
     {
+        var registeredApp = await AdminApp.GetAsync(request, getRegisteredAppHandler, cancellationToken);
+
         var vm = await handler.GetItemsAsync(
             new GetSessionsQuery
             {
                 UserId = userId,
-                RegisteredApp = await AdminApp.GetAsync(request, getRegisteredAppHandler, cancellationToken),
+                RegisteredApp = registeredApp,
                 Changer = new UserChanger(request.LoggedInUserId, request.IsGlobalAdmin),
                 CurrentSessionId = CurrentSessionId(httpContext),
             },

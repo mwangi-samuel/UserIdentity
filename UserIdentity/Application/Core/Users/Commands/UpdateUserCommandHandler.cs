@@ -81,12 +81,13 @@ public class UpdateUserCommandHandler(
     )
     {
         var appName = command.RegisteredApp.AppName;
+        var existingUser = await _userManager.FindByIdAsync(command.UserId);
 
         var user = await UserChangeAccess.EnsureAllowedAsync(
             _userManager,
             _userRegisteredAppRepository,
             _roleSettings,
-            await _userManager.FindByIdAsync(command.UserId),
+            existingUser,
             command.UserId,
             appName,
             command.Changer,
@@ -120,21 +121,21 @@ public class UpdateUserCommandHandler(
             {
                 var oldPhoneNumber = user.PhoneNumber;
 
-                IdentityResults.EnsureSucceeded(await _userManager.SetPhoneNumberAsync(user, phoneNumber));
+                var setPhoneNumberResult = await _userManager.SetPhoneNumberAsync(user, phoneNumber);
+                IdentityResults.EnsureSucceeded(setPhoneNumberResult);
+
+                var contactChangeNotice = UserMessages.ContactChange(
+                    user.Email,
+                    string.IsNullOrWhiteSpace(user.Email) ? oldPhoneNumber : null,
+                    userDetails,
+                    appName,
+                    ContactChange.Phone,
+                    command.Changer.NoticeContext(user.Id, command.RequestContext),
+                    now
+                );
 
                 await _createOutboxMessageCommandHandler.CreateItemAsync(
-                    new CreateOutboxMessageCommand(
-                        UserMessages.ContactChanged,
-                        UserMessages.ContactChange(
-                            user.Email,
-                            string.IsNullOrWhiteSpace(user.Email) ? oldPhoneNumber : null,
-                            userDetails,
-                            appName,
-                            ContactChange.Phone,
-                            command.Changer.NoticeContext(user.Id, command.RequestContext),
-                            now
-                        )
-                    ),
+                    new CreateOutboxMessageCommand(UserMessages.ContactChanged, contactChangeNotice),
                     userId,
                     cancellationToken
                 );
@@ -148,11 +149,9 @@ public class UpdateUserCommandHandler(
             throw;
         }
 
-        return new UserViewModel
-        {
-            User =
-                await _userRepository.GetUserDtoAsync(user.Id, appName, cancellationToken)
-                ?? throw NoRecordException.ForIdentifier(user.Id),
-        };
+        var updatedUserDetails =
+            await _userRepository.GetUserDtoAsync(user.Id, appName, cancellationToken) ?? throw NoRecordException.ForIdentifier(user.Id);
+
+        return new UserViewModel { User = updatedUserDetails };
     }
 }

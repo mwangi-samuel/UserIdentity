@@ -31,11 +31,17 @@ public class GetUserRolesQueryHandler(
     {
         var user = await _userManager.FindByIdAsync(query.UserId) ?? throw NoRecordException.ForIdentifier(query.UserId);
 
-        if (
-            query.AppName is not null
-            && !await _userRegisteredAppRepository.IsUserRegisteredForAppAsync(query.UserId, query.AppName, cancellationToken)
-        )
-            throw NoRecordException.ForIdentifier(query.UserId);
+        if (query.AppName is not null)
+        {
+            var isRegisteredForApp = await _userRegisteredAppRepository.IsUserRegisteredForAppAsync(
+                query.UserId,
+                query.AppName,
+                cancellationToken
+            );
+
+            if (!isRegisteredForApp)
+                throw NoRecordException.ForIdentifier(query.UserId);
+        }
 
         var userRoles = await _userManager.GetRolesAsync(user) ?? [];
 

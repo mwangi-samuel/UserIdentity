@@ -36,23 +36,23 @@ public class GetUserByEmailQueryHandler(
     public async Task<UserViewModel> GetItemAsync(GetUserByEmailQuery query, CancellationToken cancellationToken = default)
     {
         var appName = query.RegisteredApp.AppName;
+        var existingUser = await _userManager.FindByEmailAsync(query.Email);
 
         var user = await UserChangeAccess.EnsureAllowedAsync(
             _userManager,
             _userRegisteredAppRepository,
             _roleSettings,
-            await _userManager.FindByEmailAsync(query.Email),
+            existingUser,
             query.Email,
             appName,
             query.Changer,
             cancellationToken
         );
 
-        return new UserViewModel
-        {
-            User =
-                await _userRepository.GetUserDtoAsync(user.Id, appName, cancellationToken)
-                ?? throw NoRecordException.ForIdentifier(query.Email),
-        };
+        var userDetails =
+            await _userRepository.GetUserDtoAsync(user.Id, appName, cancellationToken)
+            ?? throw NoRecordException.ForIdentifier(query.Email);
+
+        return new UserViewModel { User = userDetails };
     }
 }

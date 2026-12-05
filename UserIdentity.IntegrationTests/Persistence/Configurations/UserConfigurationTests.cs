@@ -22,22 +22,34 @@ public class UserConfigurationTests(TestingWebAppFactory testingWebAppFactory, I
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var userId = UserSettingHelper.UserId;
 
-        Assert.True(await context.AppUser.AnyAsync(details => details.Id == userId, TestContext.Current.CancellationToken));
-        Assert.True(
-            await context.UserRegisteredApp.AnyAsync(registration => registration.UserId == userId, TestContext.Current.CancellationToken)
+        var hadDetails = await context.AppUser.AnyAsync(details => details.Id == userId, TestContext.Current.CancellationToken);
+        var hadAppLinks = await context.UserRegisteredApp.AnyAsync(
+            registration => registration.UserId == userId,
+            TestContext.Current.CancellationToken
         );
-        Assert.True(await context.RefreshToken.AnyAsync(token => token.UserId == userId, TestContext.Current.CancellationToken));
-        Assert.True(await context.PasswordReset.AnyAsync(reset => reset.UserId == userId, TestContext.Current.CancellationToken));
+        var hadRefreshTokens = await context.RefreshToken.AnyAsync(token => token.UserId == userId, TestContext.Current.CancellationToken);
+        var hadResetRequests = await context.PasswordReset.AnyAsync(reset => reset.UserId == userId, TestContext.Current.CancellationToken);
+
+        Assert.True(hadDetails);
+        Assert.True(hadAppLinks);
+        Assert.True(hadRefreshTokens);
+        Assert.True(hadResetRequests);
 
         // Act
         await context.Users.Where(user => user.Id == userId).ExecuteDeleteAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.False(await context.AppUser.AnyAsync(details => details.Id == userId, TestContext.Current.CancellationToken));
-        Assert.False(
-            await context.UserRegisteredApp.AnyAsync(registration => registration.UserId == userId, TestContext.Current.CancellationToken)
+        var hasDetails = await context.AppUser.AnyAsync(details => details.Id == userId, TestContext.Current.CancellationToken);
+        var hasAppLinks = await context.UserRegisteredApp.AnyAsync(
+            registration => registration.UserId == userId,
+            TestContext.Current.CancellationToken
         );
-        Assert.False(await context.RefreshToken.AnyAsync(token => token.UserId == userId, TestContext.Current.CancellationToken));
-        Assert.False(await context.PasswordReset.AnyAsync(reset => reset.UserId == userId, TestContext.Current.CancellationToken));
+        var hasRefreshTokens = await context.RefreshToken.AnyAsync(token => token.UserId == userId, TestContext.Current.CancellationToken);
+        var hasResetRequests = await context.PasswordReset.AnyAsync(reset => reset.UserId == userId, TestContext.Current.CancellationToken);
+
+        Assert.False(hasDetails);
+        Assert.False(hasAppLinks);
+        Assert.False(hasRefreshTokens);
+        Assert.False(hasResetRequests);
     }
 }

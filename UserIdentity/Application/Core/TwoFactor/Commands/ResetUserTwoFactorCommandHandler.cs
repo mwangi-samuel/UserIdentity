@@ -80,12 +80,13 @@ public class ResetUserTwoFactorCommandHandler(
     )
     {
         var appName = command.RegisteredApp.AppName;
+        var existingUser = await _userManager.FindByEmailAsync(command.Email);
 
         var user = await UserChangeAccess.EnsureAllowedAsync(
             _userManager,
             _userRegisteredAppRepository,
             _roleSettings,
-            await _userManager.FindByEmailAsync(command.Email),
+            existingUser,
             command.Email,
             appName,
             command.Changer,
@@ -139,11 +140,9 @@ public class ResetUserTwoFactorCommandHandler(
             throw;
         }
 
-        return new UserViewModel
-        {
-            User =
-                await _userRepository.GetUserDtoAsync(user.Id, appName, cancellationToken)
-                ?? throw NoRecordException.ForIdentifier(user.Id),
-        };
+        var updatedUserDetails =
+            await _userRepository.GetUserDtoAsync(user.Id, appName, cancellationToken) ?? throw NoRecordException.ForIdentifier(user.Id);
+
+        return new UserViewModel { User = updatedUserDetails };
     }
 }

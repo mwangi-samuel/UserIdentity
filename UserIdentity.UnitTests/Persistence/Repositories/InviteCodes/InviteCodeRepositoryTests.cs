@@ -204,8 +204,9 @@ public class InviteCodeRepositoryTests
         var page = await repository.SearchEntityDtosByAppIdAsync(app.Id, null, null, 1, 2, TestContext.Current.CancellationToken);
 
         // Assert
+        var userEmails = page.Items.Select(i => i.UserEmail);
         Assert.Equal(3, page.TotalCount);
-        Assert.Equal(["user2@example.com", "user1@example.com"], page.Items.Select(i => i.UserEmail));
+        Assert.Equal(["user2@example.com", "user1@example.com"], userEmails);
         Assert.Equal("testapp:owner", page.Items[0].Role);
     }
 
@@ -260,7 +261,8 @@ public class InviteCodeRepositoryTests
         );
 
         // Assert
-        Assert.Equal([unusedInvite.Id], result.Select(invite => invite.Id));
+        var inviteIds = result.Select(invite => invite.Id);
+        Assert.Equal([unusedInvite.Id], inviteIds);
     }
 
     private static AppDbContext GetAppDbContext()

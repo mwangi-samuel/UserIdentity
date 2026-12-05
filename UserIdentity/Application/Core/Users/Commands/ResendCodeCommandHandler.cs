@@ -77,11 +77,10 @@ public class ResendCodeCommandHandler(
             cancellationToken
         );
 
-        return
-            loginTicket is { CodeAction: { } action, CodeCorrelationId: { } correlationId }
-            && loginTicket.Expires > _timeProvider.GetUtcNow().UtcDateTime
-            ? (action, correlationId)
-            : null;
+        if (loginTicket is not { CodeAction: { } action, CodeCorrelationId: { } correlationId })
+            return null;
+
+        return loginTicket.Expires > _timeProvider.GetUtcNow().UtcDateTime ? (action, correlationId) : null;
     }
 
     private async Task<(string Action, string CorrelationId)?> FindPasswordResetCodeAsync(
@@ -95,8 +94,11 @@ public class ResendCodeCommandHandler(
             cancellationToken
         );
 
-        return passwordReset is null || passwordReset.Applied || passwordReset.Expires <= _timeProvider.GetUtcNow().UtcDateTime
-            ? null
-            : (UserMessages.PasswordResetAction, passwordReset.Id.ToString());
+        if (passwordReset is null)
+            return null;
+
+        var isSpent = passwordReset.Applied || passwordReset.Expires <= _timeProvider.GetUtcNow().UtcDateTime;
+
+        return isSpent ? null : (UserMessages.PasswordResetAction, passwordReset.Id.ToString());
     }
 }

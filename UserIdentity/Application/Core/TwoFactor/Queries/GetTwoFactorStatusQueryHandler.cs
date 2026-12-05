@@ -38,17 +38,21 @@ public class GetTwoFactorStatusQueryHandler(
             await _userRepository.GetUserDtoAsync(user.Id, appName, cancellationToken)
             ?? throw NoRecordException.ForIdentifier(query.UserId);
 
-        var signInSettings = (
-            await _getSignInSettingsQueryHandler.GetItemAsync(new GetSignInSettingsQuery(query.RegisteredApp.Id), cancellationToken)
-        ).SignInSettings;
+        var signInSettingsViewModel = await _getSignInSettingsQueryHandler.GetItemAsync(
+            new GetSignInSettingsQuery(query.RegisteredApp.Id),
+            cancellationToken
+        );
+        var signInSettings = signInSettingsViewModel.SignInSettings;
 
         var method = AllowedTwoFactorMethods.InUse(signInSettings, userDto.TwoFactorMethod);
+        var recoveryCodesLeft = method is null ? 0 : await _userManager.CountRecoveryCodesAsync(user);
+        var roles = await _userManager.GetRolesAsync(user);
 
         return new TwoFactorStatusViewModel
         {
             Method = method,
-            RecoveryCodesLeft = method is null ? 0 : await _userManager.CountRecoveryCodesAsync(user),
-            Required = TwoFactorRequirement.IsRequired(signInSettings, await _userManager.GetRolesAsync(user), appName, _roleSettings),
+            RecoveryCodesLeft = recoveryCodesLeft,
+            Required = TwoFactorRequirement.IsRequired(signInSettings, roles, appName, _roleSettings),
             AllowedMethods = AllowedTwoFactorMethods.For(signInSettings),
         };
     }

@@ -13,11 +13,12 @@ public class GetSignInSettingsQueryHandler(IAppSignInSettingsRepository appSignI
 {
     private readonly IAppSignInSettingsRepository _appSignInSettingsRepository = appSignInSettingsRepository;
 
-    public async Task<SignInSettingsViewModel> GetItemAsync(GetSignInSettingsQuery query, CancellationToken cancellationToken = default) =>
-        new()
-        {
-            SignInSettings =
-                await _appSignInSettingsRepository.GetEntityDtoAsync(query.AppId, cancellationToken)
-                ?? new AppSignInSettingsDto { AppId = query.AppId },
-        };
+    public async Task<SignInSettingsViewModel> GetItemAsync(GetSignInSettingsQuery query, CancellationToken cancellationToken = default)
+    {
+        var signInSettings =
+            await _appSignInSettingsRepository.GetEntityDtoAsync(query.AppId, cancellationToken)
+            ?? new AppSignInSettingsDto { AppId = query.AppId };
+
+        return new SignInSettingsViewModel { SignInSettings = signInSettings };
+    }
 }

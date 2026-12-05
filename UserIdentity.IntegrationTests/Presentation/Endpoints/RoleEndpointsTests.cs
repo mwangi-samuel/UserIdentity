@@ -45,7 +45,10 @@ public class RoleEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
         var roles = jsonObject["roles"]?.ToObject<List<RoleDto>>();
 
         Assert.NotNull(roles);
-        Assert.Equal([additionalRolename, TestDbHelper.AdminRoles.First(), TestDbHelper.DefaultRole], roles.Select(r => r.Name));
+
+        var roleNames = roles.Select(r => r.Name);
+
+        Assert.Equal([additionalRolename, TestDbHelper.AdminRoles.First(), TestDbHelper.DefaultRole], roleNames);
         Assert.Equal(role.Id, roles[0].Id);
     }
 
@@ -323,7 +326,9 @@ public class RoleEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
 
         Assert.Equal(1, errorList?.Count);
 
-        Assert.True(errorList?.Any(x => x.Field == "RoleName" && x.Message == "The RoleName field is required.") ?? false);
+        var hasRoleNameError = errorList?.Any(x => x.Field == "RoleName" && x.Message == "The RoleName field is required.") ?? false;
+
+        Assert.True(hasRoleNameError);
     }
 
     [Fact]
@@ -534,7 +539,10 @@ public class RoleEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
         var errorList = jsonObject["error"]?["errorList"]?.ToObject<List<ValidationError>>();
 
         Assert.Equal(1, errorList?.Count);
-        Assert.True(errorList?.Any(x => x.Field == "RoleName" && x.Message == "The RoleName field is required.") ?? false);
+
+        var hasRoleNameError = errorList?.Any(x => x.Field == "RoleName" && x.Message == "The RoleName field is required.") ?? false;
+
+        Assert.True(hasRoleNameError);
     }
 
     [Fact]
@@ -976,7 +984,8 @@ public class RoleEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
         );
 
         // Assert
-        var jsonObject = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync());
+        var responseString = await response.ValidateRequestResponseAsync();
+        var jsonObject = SerDeHelper.Deserialize<JObject>(responseString);
 
         Assert.Equal(HttpStatusCode.NotAcceptable, response.StatusCode);
         Assert.Equal(ErrorMessages.Roles.AdminRoleNotManaged, $"{jsonObject?["error"]?["message"]}");
@@ -1000,7 +1009,8 @@ public class RoleEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
         );
 
         // Assert
-        var jsonObject = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync());
+        var responseString = await response.ValidateRequestResponseAsync();
+        var jsonObject = SerDeHelper.Deserialize<JObject>(responseString);
 
         Assert.Equal(HttpStatusCode.NotAcceptable, response.StatusCode);
         Assert.Equal(ErrorMessages.TwoFactor.ConfirmFirst, $"{jsonObject?["error"]?["message"]}");
@@ -1043,8 +1053,11 @@ public class RoleEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
 
         Assert.Equal(2, errorList?.Count);
 
-        Assert.True(errorList?.Any(x => x.Field == "UserId" && x.Message == "The UserId field is required.") ?? false);
-        Assert.True(errorList?.Any(x => x.Field == "RoleId" && x.Message == "The RoleId field is required.") ?? false);
+        var hasUserIdError = errorList?.Any(x => x.Field == "UserId" && x.Message == "The UserId field is required.") ?? false;
+        var hasRoleIdError = errorList?.Any(x => x.Field == "RoleId" && x.Message == "The RoleId field is required.") ?? false;
+
+        Assert.True(hasUserIdError);
+        Assert.True(hasRoleIdError);
     }
 
     [Fact]
@@ -1255,9 +1268,13 @@ public class RoleEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
 
         Assert.Equal(3, errorList?.Count);
 
-        Assert.True(errorList?.Any(x => x.Field == "RoleId" && x.Message == "The RoleId field is required.") ?? false);
-        Assert.True(errorList?.Any(x => x.Field == "Resource" && x.Message == "The Resource field is required.") ?? false);
-        Assert.True(errorList?.Any(x => x.Field == "Action" && x.Message == "The Action field is required.") ?? false);
+        var hasRoleIdError = errorList?.Any(x => x.Field == "RoleId" && x.Message == "The RoleId field is required.") ?? false;
+        var hasResourceError = errorList?.Any(x => x.Field == "Resource" && x.Message == "The Resource field is required.") ?? false;
+        var hasActionError = errorList?.Any(x => x.Field == "Action" && x.Message == "The Action field is required.") ?? false;
+
+        Assert.True(hasRoleIdError);
+        Assert.True(hasResourceError);
+        Assert.True(hasActionError);
     }
 
     [Fact]
@@ -1287,7 +1304,9 @@ public class RoleEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
 
         var errorList = SerDeHelper.Deserialize<JObject>(responseString)?["error"]?["errorList"]?.ToObject<List<ValidationError>>();
 
-        Assert.True(errorList?.Any(x => x.Field == "Action") ?? false);
+        var hasActionError = errorList?.Any(x => x.Field == "Action") ?? false;
+
+        Assert.True(hasActionError);
         Assert.Empty(TestDbHelper.GetRoleClaims(additionalRolename));
     }
 
@@ -1612,9 +1631,13 @@ public class RoleEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
 
         Assert.Equal(3, errorList?.Count);
 
-        Assert.True(errorList?.Any(x => x.Field == "RoleId" && x.Message == "The RoleId field is required.") ?? false);
-        Assert.True(errorList?.Any(x => x.Field == "Resource" && x.Message == "The Resource field is required.") ?? false);
-        Assert.True(errorList?.Any(x => x.Field == "Action" && x.Message == "The Action field is required.") ?? false);
+        var hasRoleIdError = errorList?.Any(x => x.Field == "RoleId" && x.Message == "The RoleId field is required.") ?? false;
+        var hasResourceError = errorList?.Any(x => x.Field == "Resource" && x.Message == "The Resource field is required.") ?? false;
+        var hasActionError = errorList?.Any(x => x.Field == "Action" && x.Message == "The Action field is required.") ?? false;
+
+        Assert.True(hasRoleIdError);
+        Assert.True(hasResourceError);
+        Assert.True(hasActionError);
     }
 
     [Fact]
@@ -1714,7 +1737,8 @@ public class RoleEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
         var response = await HttpClient.SendValidAuthRequestAsync(HttpMethod.Delete, $"{_baseUri}/user/{memberId}/{role.Id}");
 
         // Assert
-        var jsonObject = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync());
+        var responseString = await response.ValidateRequestResponseAsync();
+        var jsonObject = SerDeHelper.Deserialize<JObject>(responseString);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("Item deleted successfully", $"{jsonObject?["statusMessage"]}");
@@ -1802,7 +1826,8 @@ public class RoleEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
         );
 
         // Assert
-        var jsonObject = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync());
+        var responseString = await response.ValidateRequestResponseAsync();
+        var jsonObject = SerDeHelper.Deserialize<JObject>(responseString);
 
         Assert.Equal(HttpStatusCode.NotAcceptable, response.StatusCode);
         Assert.Equal(ErrorMessages.Roles.LastGlobalAdminRole, $"{jsonObject?["error"]?["message"]}");

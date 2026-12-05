@@ -179,7 +179,8 @@ public class CreateRoleClaimCommandHandlerTests
 
         A.CallTo(() => _roleManager.GetClaimsAsync(role)).Returns(roleClaims);
 
-        A.CallTo(() => _roleManager.AddClaimAsync(role, scopeClaim)).Returns(Task.FromResult(IdentityResult.Failed()));
+        var failedResult = Task.FromResult(IdentityResult.Failed());
+        A.CallTo(() => _roleManager.AddClaimAsync(role, scopeClaim)).Returns(failedResult);
 
         CreateRoleClaimCommandHandler handler = new(_roleManager, _jwtTokenHandler, _roleSettings);
 

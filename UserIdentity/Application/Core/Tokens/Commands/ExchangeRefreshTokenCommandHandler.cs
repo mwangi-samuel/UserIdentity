@@ -107,9 +107,11 @@ public class ExchangeRefreshTokenCommandHandler(
             throw new SecurityTokenException("Invalid refresh token provided");
         }
 
-        var registeredApp = (
-            await _getRegisteredAppHandler.GetItemAsync(new GetRegisteredAppQuery { AppName = azp }, cancellationToken)
-        ).RegisteredApp;
+        var registeredAppViewModel = await _getRegisteredAppHandler.GetItemAsync(
+            new GetRegisteredAppQuery { AppName = azp },
+            cancellationToken
+        );
+        var registeredApp = registeredAppViewModel.RegisteredApp;
 
         var twoFactorStatus = await _getTwoFactorStatusQueryHandler.GetItemAsync(
             new GetTwoFactorStatusQuery(tokenUserId, registeredApp),

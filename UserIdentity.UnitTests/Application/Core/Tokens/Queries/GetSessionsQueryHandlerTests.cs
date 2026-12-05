@@ -115,7 +115,8 @@ public class GetSessionsQueryHandlerTests
         var vm = await GetHandler().GetItemsAsync(GetQuery(null), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.False(Assert.Single(vm.Sessions).Current);
+        var session = Assert.Single(vm.Sessions);
+        Assert.False(session.Current);
     }
 
     [Fact]

@@ -157,18 +157,14 @@ public sealed class ImageFixture : IAsyncLifetime
         using var client = new ServiceClient(ServiceUrl);
         await client.SignInAsBootstrapAdminAsync(cancellationToken);
 
-        var roles = await ServiceClient.ReadAsync(
-            await client.GetAsync("/api/v1/role", cancellationToken),
-            HttpStatusCode.OK,
-            cancellationToken
-        );
-        var roleId = $"{roles["roles"]!.AsArray().Single(role => $"{role!["name"]}" == roleName)!["id"]}";
+        var rolesResponse = await client.GetAsync("/api/v1/role", cancellationToken);
+        var roles = await ServiceClient.ReadAsync(rolesResponse, HttpStatusCode.OK, cancellationToken);
+        var role = roles["roles"]!.AsArray().Single(candidate => $"{candidate!["name"]}" == roleName);
+        var roleId = $"{role!["id"]}";
 
-        await ServiceClient.ReadAsync(
-            await client.PostAsync("/api/v1/role/user", new { userId, roleId }, cancellationToken),
-            HttpStatusCode.Created,
-            cancellationToken
-        );
+        var grantResponse = await client.PostAsync("/api/v1/role/user", new { userId, roleId }, cancellationToken);
+
+        await ServiceClient.ReadAsync(grantResponse, HttpStatusCode.Created, cancellationToken);
     }
 
     public Task<string> RunSqlAsync(string sql, CancellationToken cancellationToken) =>
@@ -198,26 +194,21 @@ public sealed class ImageFixture : IAsyncLifetime
         using var client = new ServiceClient(ServiceUrl);
         await client.SignInAsBootstrapAdminAsync(cancellationToken);
 
-        var settings = await ServiceClient.ReadAsync(
-            await client.GetAsync("/api/v1/sign-in-settings", cancellationToken),
-            HttpStatusCode.OK,
+        var settingsResponse = await client.GetAsync("/api/v1/sign-in-settings", cancellationToken);
+        var settings = await ServiceClient.ReadAsync(settingsResponse, HttpStatusCode.OK, cancellationToken);
+
+        var updateResponse = await client.PutAsync(
+            "/api/v1/sign-in-settings",
+            new
+            {
+                requireConfirmedAccount = true,
+                defaultRole = "user",
+                version = settings["signInSettings"]!["version"]!.GetValue<string>(),
+            },
             cancellationToken
         );
 
-        await ServiceClient.ReadAsync(
-            await client.PutAsync(
-                "/api/v1/sign-in-settings",
-                new
-                {
-                    requireConfirmedAccount = true,
-                    defaultRole = "user",
-                    version = settings["signInSettings"]!["version"]!.GetValue<string>(),
-                },
-                cancellationToken
-            ),
-            HttpStatusCode.OK,
-            cancellationToken
-        );
+        await ServiceClient.ReadAsync(updateResponse, HttpStatusCode.OK, cancellationToken);
     }
 
     public async Task AddBackendAsync(string backendName, string publicKeyPem, CancellationToken cancellationToken)
@@ -225,27 +216,22 @@ public sealed class ImageFixture : IAsyncLifetime
         using var client = new ServiceClient(ServiceUrl);
         await client.SignInAsBootstrapAdminAsync(cancellationToken);
 
-        var app = await ServiceClient.ReadAsync(
-            await client.GetAsync($"/api/v1/registered-app/name/{ServiceClient.AppName}", cancellationToken),
-            HttpStatusCode.OK,
+        var appResponse = await client.GetAsync($"/api/v1/registered-app/name/{ServiceClient.AppName}", cancellationToken);
+        var app = await ServiceClient.ReadAsync(appResponse, HttpStatusCode.OK, cancellationToken);
+
+        var updateResponse = await client.PutAsync(
+            $"/api/v1/registered-app/{app["registeredApp"]!["id"]}",
+            new
+            {
+                appName = ServiceClient.AppName,
+                baseUrl = AppBaseUrl,
+                version = app["registeredApp"]!["version"]!.GetValue<string>(),
+                backends = new[] { new { name = backendName, publicKey = publicKeyPem } },
+            },
             cancellationToken
         );
 
-        await ServiceClient.ReadAsync(
-            await client.PutAsync(
-                $"/api/v1/registered-app/{app["registeredApp"]!["id"]}",
-                new
-                {
-                    appName = ServiceClient.AppName,
-                    baseUrl = AppBaseUrl,
-                    version = app["registeredApp"]!["version"]!.GetValue<string>(),
-                    backends = new[] { new { name = backendName, publicKey = publicKeyPem } },
-                },
-                cancellationToken
-            ),
-            HttpStatusCode.OK,
-            cancellationToken
-        );
+        await ServiceClient.ReadAsync(updateResponse, HttpStatusCode.OK, cancellationToken);
     }
 
     private IContainer BuildService(string image)

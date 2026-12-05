@@ -587,10 +587,11 @@ public class TwoFactorEndpointsTests(TestingWebAppFactory testingWebAppFactory, 
 
         // Assert
         var newCodes = replaced.Body["recoveryCodes"]?.ToObject<List<string>>() ?? [];
+        var reusedCodes = newCodes.Intersect(oldCodes);
 
         Assert.Equal(HttpStatusCode.OK, replaced.Response.StatusCode);
         Assert.Equal(10, newCodes.Count);
-        Assert.Empty(newCodes.Intersect(oldCodes));
+        Assert.Empty(reusedCodes);
         Assert.Equal(HttpStatusCode.BadRequest, oldCodeResponse.StatusCode);
     }
 
@@ -912,7 +913,10 @@ public class TwoFactorEndpointsTests(TestingWebAppFactory testingWebAppFactory, 
     {
         var response = await HttpClient.SendNoAuthRequestAsync(HttpMethod.Post, BaseUri + path, body);
 
-        return (response, SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync()) ?? []);
+        var responseString = await response.ValidateRequestResponseAsync();
+        var responseBody = SerDeHelper.Deserialize<JObject>(responseString) ?? [];
+
+        return (response, responseBody);
     }
 
     private async Task<(HttpResponseMessage Response, JObject Body)> SendWithTokenAsync(
@@ -930,6 +934,9 @@ public class TwoFactorEndpointsTests(TestingWebAppFactory testingWebAppFactory, 
 
         var response = await HttpClient.SendAsync(httpRequest, TestContext.Current.CancellationToken);
 
-        return (response, SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync()) ?? []);
+        var responseString = await response.ValidateRequestResponseAsync();
+        var responseBody = SerDeHelper.Deserialize<JObject>(responseString) ?? [];
+
+        return (response, responseBody);
     }
 }

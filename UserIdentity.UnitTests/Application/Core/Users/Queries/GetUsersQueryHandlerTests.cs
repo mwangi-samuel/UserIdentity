@@ -91,8 +91,9 @@ public class GetUsersQueryHandlerTests
             );
 
         // Assert
+        var userIds = vm.Users.Select(user => user.Id);
         Assert.Equal(4, vm.TotalCount);
-        Assert.Equal([_user.Id, _admin.Id, _globalAdmin.Id, _caller.Id], vm.Users.Select(user => user.Id));
+        Assert.Equal([_user.Id, _admin.Id, _globalAdmin.Id, _caller.Id], userIds);
         A.CallTo(() => _userRepository.SearchUserDtosByAppIdAsync(1, "test", "testapp:user", true, 2, 10, A<CancellationToken>._))
             .MustHaveHappenedOnceExactly();
     }
@@ -219,7 +220,8 @@ public class GetUsersQueryHandlerTests
         var vm = await GetHandler().GetItemsAsync(GetQuery(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.False(Assert.Single(vm.Users).LockedOut);
+        var user = Assert.Single(vm.Users);
+        Assert.False(user.LockedOut);
     }
 
     [Fact]
@@ -229,10 +231,8 @@ public class GetUsersQueryHandlerTests
         var vm = await GetHandler().GetItemsAsync(GetQuery(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(
-            [(_user.Id, true), (_admin.Id, false), (_globalAdmin.Id, false), (_caller.Id, false)],
-            vm.Users.Select(user => (user.Id, user.DeleteEnabled))
-        );
+        var deleteEnabledByUser = vm.Users.Select(user => (user.Id, user.DeleteEnabled));
+        Assert.Equal([(_user.Id, true), (_admin.Id, false), (_globalAdmin.Id, false), (_caller.Id, false)], deleteEnabledByUser);
     }
 
     [Fact]
@@ -243,10 +243,8 @@ public class GetUsersQueryHandlerTests
             .GetItemsAsync(GetQuery(changer: new UserChanger(_caller.Id, true)), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(
-            [(_user.Id, true), (_admin.Id, true), (_globalAdmin.Id, true), (_caller.Id, false)],
-            vm.Users.Select(user => (user.Id, user.DeleteEnabled))
-        );
+        var deleteEnabledByUser = vm.Users.Select(user => (user.Id, user.DeleteEnabled));
+        Assert.Equal([(_user.Id, true), (_admin.Id, true), (_globalAdmin.Id, true), (_caller.Id, false)], deleteEnabledByUser);
     }
 
     [Fact]

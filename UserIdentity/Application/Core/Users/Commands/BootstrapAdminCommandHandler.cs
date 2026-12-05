@@ -58,17 +58,26 @@ public class BootstrapAdminCommandHandler(
         var settings = _bootstrapAdminSettings;
         var globalAdminRole = _roleSettings.GlobalAdminRole.TrimAndLowerInvariant();
 
-        if (!settings.IsEnabled || (await _userManager.GetUsersInRoleAsync(globalAdminRole)).Count > 0)
+        if (!settings.IsEnabled)
+            return new BootstrappedAdminViewModel();
+
+        var globalAdmins = await _userManager.GetUsersInRoleAsync(globalAdminRole);
+
+        if (globalAdmins.Count > 0)
             return new BootstrappedAdminViewModel();
 
         await _unitOfWork.BeginTransactionAsync(cancellationToken);
 
         try
         {
-            if (await _userManager.FindByNameAsync(settings.UserName!) is not null)
+            var userNameOwner = await _userManager.FindByNameAsync(settings.UserName!);
+
+            if (userNameOwner is not null)
                 throw RecordExistsException.ForIdentifier(settings.UserName!);
 
-            if (await _userManager.FindByEmailAsync(settings.Email!) is not null)
+            var emailOwner = await _userManager.FindByEmailAsync(settings.Email!);
+
+            if (emailOwner is not null)
                 throw RecordExistsException.ForIdentifier(settings.Email!);
 
             var admin = new IdentityUser
@@ -83,7 +92,10 @@ public class BootstrapAdminCommandHandler(
             var identityResult = await _userManager.CreateAsync(admin, settings.Password!);
 
             if (!identityResult.Succeeded)
-                throw new InvalidDataException(string.Join(" ", identityResult.Errors.Select(e => e.Description)));
+            {
+                var errorDescriptions = identityResult.Errors.Select(e => e.Description);
+                throw new InvalidDataException(string.Join(" ", errorDescriptions));
+            }
 
             var appId = await GetOrCreateAppIdAsync(admin.Id, cancellationToken);
             var now = _timeProvider.GetUtcNow().UtcDateTime;
@@ -105,13 +117,21 @@ public class BootstrapAdminCommandHandler(
             List<string> roleNames = [globalAdminRole, $"{AppRoleNames.Prefix(settings.AppName!)}{KnownRoles.Admin}"];
 
             foreach (var roleName in roleNames)
-                if (
-                    await _roleManager.FindByNameAsync(roleName) is null
-                    && !(await _roleManager.CreateAsync(new IdentityRole(roleName))).Succeeded
-                )
-                    throw new RecordCreationException($"Role {roleName} wasn't created");
+            {
+                var existingRole = await _roleManager.FindByNameAsync(roleName);
 
-            if (!(await _userManager.AddToRolesAsync(admin, roleNames)).Succeeded)
+                if (existingRole is not null)
+                    continue;
+
+                var createRoleResult = await _roleManager.CreateAsync(new IdentityRole(roleName));
+
+                if (!createRoleResult.Succeeded)
+                    throw new RecordCreationException($"Role {roleName} wasn't created");
+            }
+
+            var addRolesResult = await _userManager.AddToRolesAsync(admin, roleNames);
+
+            if (!addRolesResult.Succeeded)
                 throw new RecordCreationException($"Roles {string.Join(", ", roleNames)} weren't added to user {admin.Id}");
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);

@@ -147,8 +147,10 @@ public static class RoleEndpoints
         CancellationToken cancellationToken
     )
     {
+        var tokenApp = await TokenApp.GetAsync(request, getRegisteredAppHandler, cancellationToken);
+
         command.AppName = AdminApp.GetName(request);
-        command.ChangerAppId = (await TokenApp.GetAsync(request, getRegisteredAppHandler, cancellationToken)).Id;
+        command.ChangerAppId = tokenApp.Id;
 
         var vm = await handler.CreateItemAsync(command, request.LoggedInUserId, cancellationToken);
 

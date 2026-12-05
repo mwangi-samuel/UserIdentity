@@ -57,16 +57,21 @@ public class DeleteUserRoleCommandHandler(
 
         var role = await AppRoleNames.GetAppRoleAsync(_roleManager, command.RoleId, command.AppName);
 
-        if (!await _userManager.IsInRoleAsync(user, role.Name!))
+        var isInRole = await _userManager.IsInRoleAsync(user, role.Name!);
+
+        if (!isInRole)
             throw NoRecordException.ForIdentifier(command.RoleId);
 
         var globalAdminRole = _roleSettings.GlobalAdminRole.TrimAndLowerInvariant();
+        var isGlobalAdminRole = string.Equals(role.Name, globalAdminRole, StringComparison.OrdinalIgnoreCase);
 
-        if (
-            string.Equals(role.Name, globalAdminRole, StringComparison.OrdinalIgnoreCase)
-            && (await _userManager.GetUsersInRoleAsync(globalAdminRole)).Count == 1
-        )
-            throw new IllegalOperationException(ErrorMessages.Roles.LastGlobalAdminRole);
+        if (isGlobalAdminRole)
+        {
+            var globalAdmins = await _userManager.GetUsersInRoleAsync(globalAdminRole);
+
+            if (globalAdmins.Count == 1)
+                throw new IllegalOperationException(ErrorMessages.Roles.LastGlobalAdminRole);
+        }
 
         var removeResult = await _userManager.RemoveFromRoleAsync(user, role.Name!);
 

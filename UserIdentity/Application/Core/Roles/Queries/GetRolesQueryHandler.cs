@@ -19,6 +19,8 @@ public class GetRolesQueryHandler(IRoleRepository roleRepository) : IGetItemsQue
     {
         var namePrefix = query.AppName is null ? null : AppRoleNames.Prefix(query.AppName);
 
-        return new RolesViewModel { Roles = await _roleRepository.GetRoleDtosAsync(namePrefix, cancellationToken) };
+        var roles = await _roleRepository.GetRoleDtosAsync(namePrefix, cancellationToken);
+
+        return new RolesViewModel { Roles = roles };
     }
 }

@@ -141,10 +141,13 @@ public class UserCleanupTests(TestingWebAppFactory testingWebAppFactory, ITestOu
         var appId = TestDbHelper.GetRegisteredAppEntityByAppName(RegisteredApp.AppName).Id;
         var context = ServiceProvider.GetRequiredService<AppDbContext>();
 
-        context.RefreshToken.AddRange(
-            Enumerable.Range(0, CleanupBatch.Size + 20).Select(index => BuildRefreshToken(appId, now.AddMinutes(-index - 1)))
-        );
-        context.RefreshToken.AddRange(Enumerable.Range(0, 3).Select(index => BuildRefreshToken(appId, now.AddDays(index + 1))));
+        var expiredTokens = Enumerable
+            .Range(0, CleanupBatch.Size + 20)
+            .Select(index => BuildRefreshToken(appId, now.AddMinutes(-index - 1)));
+        var activeTokens = Enumerable.Range(0, 3).Select(index => BuildRefreshToken(appId, now.AddDays(index + 1)));
+
+        context.RefreshToken.AddRange(expiredTokens);
+        context.RefreshToken.AddRange(activeTokens);
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
@@ -182,7 +185,10 @@ public class UserCleanupTests(TestingWebAppFactory testingWebAppFactory, ITestOu
             .PasswordReset.AsNoTracking()
             .Select(reset => reset.Id)
             .ToListAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(new[] { recentlyExpired.Id, active.Id }.Order(), remaining.Order());
+        var expectedIds = new[] { recentlyExpired.Id, active.Id }.Order();
+        var remainingIds = remaining.Order();
+
+        Assert.Equal(expectedIds, remainingIds);
     }
 
     [Fact]
@@ -217,17 +223,17 @@ public class UserCleanupTests(TestingWebAppFactory testingWebAppFactory, ITestOu
         TestDbHelper.CreateIdentityUser();
         var context = ServiceProvider.GetRequiredService<AppDbContext>();
 
-        context.AccountLimitEvent.AddRange(
-            Enumerable
-                .Range(0, CleanupBatch.Size + 20)
-                .Select(index => new AccountLimitEventEntity
-                {
-                    Id = Guid.CreateVersion7(),
-                    UserId = UserSettingHelper.UserId,
-                    Kind = AccountLimitKind.LoginCodeSent,
-                    CreatedAt = DateTime.UtcNow.AddDays(-2).AddMinutes(-index),
-                })
-        );
+        var oldEvents = Enumerable
+            .Range(0, CleanupBatch.Size + 20)
+            .Select(index => new AccountLimitEventEntity
+            {
+                Id = Guid.CreateVersion7(),
+                UserId = UserSettingHelper.UserId,
+                Kind = AccountLimitKind.LoginCodeSent,
+                CreatedAt = DateTime.UtcNow.AddDays(-2).AddMinutes(-index),
+            });
+
+        context.AccountLimitEvent.AddRange(oldEvents);
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         TestDbHelper.CreateAccountLimitEvents(UserSettingHelper.UserId, AccountLimitKind.LoginCodeSent, 2);

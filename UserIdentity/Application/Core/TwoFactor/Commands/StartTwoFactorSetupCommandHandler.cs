@@ -88,9 +88,11 @@ public class StartTwoFactorSetupCommandHandler(
         var user = secondStep.User;
         var loginTicket = secondStep.LoginTicket;
 
-        var signInSettings = (
-            await _getSignInSettingsQueryHandler.GetItemAsync(new GetSignInSettingsQuery(registeredApp.Id), cancellationToken)
-        ).SignInSettings;
+        var signInSettingsViewModel = await _getSignInSettingsQueryHandler.GetItemAsync(
+            new GetSignInSettingsQuery(registeredApp.Id),
+            cancellationToken
+        );
+        var signInSettings = signInSettingsViewModel.SignInSettings;
 
         if (!AllowedTwoFactorMethods.For(signInSettings).Contains(method))
             throw new InvalidDataException(ErrorMessages.TwoFactor.MethodNotAllowed);
@@ -117,7 +119,8 @@ public class StartTwoFactorSetupCommandHandler(
 
     private async Task<TwoFactorSetupViewModel> StartAuthenticatorAsync(IdentityUser user, RegisteredAppDto registeredApp)
     {
-        IdentityResults.EnsureSucceeded(await _userManager.ResetAuthenticatorKeyAsync(user));
+        var resetKeyResult = await _userManager.ResetAuthenticatorKeyAsync(user);
+        IdentityResults.EnsureSucceeded(resetKeyResult);
 
         var key =
             await _userManager.GetAuthenticatorKeyAsync(user)

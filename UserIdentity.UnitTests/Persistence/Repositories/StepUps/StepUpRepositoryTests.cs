@@ -17,14 +17,16 @@ public class StepUpRepositoryTests
         var repository = new StepUpRepository(context);
         var newest = BuildStepUp(createdAt: _now.AddMinutes(-1), expires: _now.AddMinutes(9));
 
-        context.StepUp.AddRange(
+        StepUpEntity[] stepUps =
+        [
             BuildStepUp(createdAt: _now.AddMinutes(-5), expires: _now.AddMinutes(5)),
             newest,
             BuildStepUp(createdAt: _now, expires: _now.AddMinutes(5), ticket: "hashed-ticket"),
             BuildStepUp(createdAt: _now, expires: _now),
             BuildStepUp(createdAt: _now, expires: _now.AddMinutes(5), userId: "other-admin"),
-            BuildStepUp(createdAt: _now, expires: _now.AddMinutes(5), appId: 2)
-        );
+            BuildStepUp(createdAt: _now, expires: _now.AddMinutes(5), appId: 2),
+        ];
+        context.StepUp.AddRange(stepUps);
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
@@ -41,7 +43,8 @@ public class StepUpRepositoryTests
         var context = AppDbContextTestFactory.GetAppDbContext();
         var repository = new StepUpRepository(context);
 
-        context.StepUp.Add(BuildStepUp(createdAt: _now.AddMinutes(-10), expires: _now.AddSeconds(-1)));
+        var expired = BuildStepUp(createdAt: _now.AddMinutes(-10), expires: _now.AddSeconds(-1));
+        context.StepUp.Add(expired);
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act

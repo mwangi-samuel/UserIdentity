@@ -8,6 +8,9 @@ public static class IdentityResults
     public static void EnsureSucceeded(IdentityResult result)
     {
         if (!result.Succeeded)
-            throw new RecordUpdateException(string.Join(" ", result.Errors.Select(error => error.Description)));
+        {
+            var errorDescriptions = result.Errors.Select(error => error.Description);
+            throw new RecordUpdateException(string.Join(" ", errorDescriptions));
+        }
     }
 }

@@ -63,8 +63,10 @@ public class RefreshTokenRepositoryTests(TestingWebAppFactory testingWebAppFacto
         );
 
         // Assert
+        var sessionIds = TestDbHelper.GetRefreshTokenEntitiesWithNoTracking(UserSettingHelper.UserId).Select(t => t.Id);
+
         Assert.Equal(2, deleted);
-        Assert.Equal([otherAppSession.Id], TestDbHelper.GetRefreshTokenEntitiesWithNoTracking(UserSettingHelper.UserId).Select(t => t.Id));
+        Assert.Equal([otherAppSession.Id], sessionIds);
     }
 
     [Fact]
@@ -103,10 +105,12 @@ public class RefreshTokenRepositoryTests(TestingWebAppFactory testingWebAppFacto
         );
 
         // Assert
+        var sessionIds = TestDbHelper.GetRefreshTokenEntitiesWithNoTracking(UserSettingHelper.UserId).Select(t => t.Id);
+
         Assert.Equal(1, deleted);
         Assert.Equal(0, deletedInOtherApp);
         Assert.Equal(0, deletedForOtherUser);
-        Assert.Equal([kept.Id], TestDbHelper.GetRefreshTokenEntitiesWithNoTracking(UserSettingHelper.UserId).Select(t => t.Id));
+        Assert.Equal([kept.Id], sessionIds);
         Assert.Single(TestDbHelper.GetRefreshTokenEntitiesWithNoTracking(otherUserId));
     }
 
@@ -135,8 +139,10 @@ public class RefreshTokenRepositoryTests(TestingWebAppFactory testingWebAppFacto
         );
 
         // Assert
+        var sessionIds = TestDbHelper.GetRefreshTokenEntitiesWithNoTracking(UserSettingHelper.UserId).Select(t => t.Id);
+
         Assert.Equal(2, deleted);
-        Assert.Equal([current.Id], TestDbHelper.GetRefreshTokenEntitiesWithNoTracking(UserSettingHelper.UserId).Select(t => t.Id));
+        Assert.Equal([current.Id], sessionIds);
     }
 
     [Fact]
