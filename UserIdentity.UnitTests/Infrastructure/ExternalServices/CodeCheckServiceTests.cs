@@ -68,7 +68,8 @@ public sealed class CodeCheckServiceTests : IDisposable
         Assert.Equal("Bearer", _requestMessage.Headers.Authorization?.Scheme);
         Assert.Equal("service-token", _requestMessage.Headers.Authorization?.Parameter);
 
-        using var body = JsonDocument.Parse(await _requestMessage.Content!.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        var requestBody = await _requestMessage.Content!.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var body = JsonDocument.Parse(requestBody);
         Assert.Equal("LoginCode", body.RootElement.GetProperty("action").GetString());
         Assert.Equal("ticket-id", body.RootElement.GetProperty("correlationId").GetString());
         Assert.Equal("123456", body.RootElement.GetProperty("code").GetString());
@@ -103,7 +104,8 @@ public sealed class CodeCheckServiceTests : IDisposable
         Assert.Equal(expected, outcome);
         A.CallTo(() => _httpRequestSender.CreateHttpRequestMessage(HttpMethod.Post, ResendUrl)).MustHaveHappenedOnceExactly();
 
-        using var body = JsonDocument.Parse(await _requestMessage.Content!.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        var requestBody = await _requestMessage.Content!.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var body = JsonDocument.Parse(requestBody);
         Assert.Equal("WelcomeUser", body.RootElement.GetProperty("action").GetString());
         Assert.Equal("user-id", body.RootElement.GetProperty("correlationId").GetString());
         Assert.False(body.RootElement.TryGetProperty("code", out _));

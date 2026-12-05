@@ -8,15 +8,20 @@ public static class UserEmailUpdate
     {
         var userNameFollowsEmail = string.Equals(user.UserName, user.Email, StringComparison.OrdinalIgnoreCase);
 
-        IdentityResults.EnsureSucceeded(await userManager.SetEmailAsync(user, newEmail));
+        var setEmailResult = await userManager.SetEmailAsync(user, newEmail);
+        IdentityResults.EnsureSucceeded(setEmailResult);
 
         if (confirmed)
         {
             user.EmailConfirmed = true;
-            IdentityResults.EnsureSucceeded(await userManager.UpdateAsync(user));
+            var updateResult = await userManager.UpdateAsync(user);
+            IdentityResults.EnsureSucceeded(updateResult);
         }
 
         if (userNameFollowsEmail)
-            IdentityResults.EnsureSucceeded(await userManager.SetUserNameAsync(user, newEmail));
+        {
+            var setUserNameResult = await userManager.SetUserNameAsync(user, newEmail);
+            IdentityResults.EnsureSucceeded(setUserNameResult);
+        }
     }
 }

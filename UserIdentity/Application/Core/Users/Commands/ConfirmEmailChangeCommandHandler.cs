@@ -70,12 +70,13 @@ public class ConfirmEmailChangeCommandHandler(
     )
     {
         var appName = command.RegisteredApp.AppName;
+        var existingUser = await _userManager.FindByIdAsync(command.UserId);
 
         var user = await UserChangeAccess.EnsureAllowedAsync(
             _userManager,
             _userRegisteredAppRepository,
             _roleSettings,
-            await _userManager.FindByIdAsync(command.UserId),
+            existingUser,
             command.UserId,
             appName,
             command.Changer,
@@ -103,7 +104,9 @@ public class ConfirmEmailChangeCommandHandler(
 
         CodeOutcomes.EnsureVerified(outcome);
 
-        if (await _userManager.FindByEmailAsync(emailChange!.NewEmail) is { } emailOwner && emailOwner.Id != user.Id)
+        var emailOwner = await _userManager.FindByEmailAsync(emailChange!.NewEmail);
+
+        if (emailOwner is not null && emailOwner.Id != user.Id)
             throw new InvalidDataException(ErrorMessages.Users.EmailNotChangedByAdmin);
 
         var userDetails =
@@ -119,19 +122,18 @@ public class ConfirmEmailChangeCommandHandler(
 
             _emailChangeRepository.RemoveEntityItem(emailChange);
 
+            var contactChangeNotice = UserMessages.ContactChange(
+                oldEmail,
+                string.IsNullOrWhiteSpace(oldEmail) ? user.PhoneNumber : null,
+                userDetails,
+                appName,
+                ContactChange.Email,
+                command.Changer.NoticeContext(user.Id, command.RequestContext),
+                _timeProvider.GetUtcNow().UtcDateTime
+            );
+
             await _createOutboxMessageCommandHandler.CreateItemAsync(
-                new CreateOutboxMessageCommand(
-                    UserMessages.ContactChanged,
-                    UserMessages.ContactChange(
-                        oldEmail,
-                        string.IsNullOrWhiteSpace(oldEmail) ? user.PhoneNumber : null,
-                        userDetails,
-                        appName,
-                        ContactChange.Email,
-                        command.Changer.NoticeContext(user.Id, command.RequestContext),
-                        _timeProvider.GetUtcNow().UtcDateTime
-                    )
-                ),
+                new CreateOutboxMessageCommand(UserMessages.ContactChanged, contactChangeNotice),
                 userId,
                 cancellationToken
             );
@@ -144,11 +146,9 @@ public class ConfirmEmailChangeCommandHandler(
             throw;
         }
 
-        return new UserViewModel
-        {
-            User =
-                await _userRepository.GetUserDtoAsync(user.Id, appName, cancellationToken)
-                ?? throw NoRecordException.ForIdentifier(user.Id),
-        };
+        var updatedUserDetails =
+            await _userRepository.GetUserDtoAsync(user.Id, appName, cancellationToken) ?? throw NoRecordException.ForIdentifier(user.Id);
+
+        return new UserViewModel { User = updatedUserDetails };
     }
 }

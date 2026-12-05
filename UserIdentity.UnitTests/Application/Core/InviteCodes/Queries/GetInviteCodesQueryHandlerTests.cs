@@ -41,7 +41,8 @@ public class GetInviteCodesQueryHandlerTests
         );
 
         // Assert
+        var inviteCode = Assert.Single(result.InviteCodes);
         Assert.Equal(11, result.TotalCount);
-        Assert.Equal("testapp:owner", Assert.Single(result.InviteCodes).Role);
+        Assert.Equal("testapp:owner", inviteCode.Role);
     }
 }

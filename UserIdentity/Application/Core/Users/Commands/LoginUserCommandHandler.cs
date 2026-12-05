@@ -60,7 +60,9 @@ public class LoginUserCommandHandler(
             throw new InvalidCredentialException(user is null ? "Unknown user name or email" : $"User {user.Id} is locked out");
         }
 
-        if (!await _userManager.CheckPasswordAsync(user, command.Password))
+        var isPasswordCorrect = await _userManager.CheckPasswordAsync(user, command.Password);
+
+        if (!isPasswordCorrect)
         {
             await _recordFailedSignInCommandHandler.CreateItemAsync(new RecordFailedSignInCommand(user, false), user.Id, cancellationToken);
 

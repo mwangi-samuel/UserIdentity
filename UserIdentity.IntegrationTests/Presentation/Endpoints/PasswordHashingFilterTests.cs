@@ -93,8 +93,12 @@ public class PasswordHashingFilterTests(TestingWebAppFactory testingWebAppFactor
 
         // Assert
         Assert.All(overLimit, response => Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode));
-        Assert.Equal(HttpStatusCode.OK, (await firstLogin).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await queuedLogin).StatusCode);
+
+        var firstLoginResponse = await firstLogin;
+        var queuedLoginResponse = await queuedLogin;
+
+        Assert.Equal(HttpStatusCode.OK, firstLoginResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, queuedLoginResponse.StatusCode);
     }
 
     [Fact]
@@ -134,7 +138,10 @@ public class PasswordHashingFilterTests(TestingWebAppFactory testingWebAppFactor
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
-        Assert.Equal(HttpStatusCode.Created, (await signUp).StatusCode);
+
+        var signUpResponse = await signUp;
+
+        Assert.Equal(HttpStatusCode.Created, signUpResponse.StatusCode);
     }
 
     private WebApplicationFactory<Program> CreateFactory(int queueLimit, int? permitLimit = null) =>

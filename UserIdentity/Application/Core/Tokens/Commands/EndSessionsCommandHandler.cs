@@ -30,11 +30,13 @@ public class EndSessionsCommandHandler(
         CancellationToken cancellationToken = default
     )
     {
+        var existingUser = await _userManager.FindByIdAsync(command.UserId);
+
         var user = await UserChangeAccess.EnsureAllowedAsync(
             _userManager,
             _userRegisteredAppRepository,
             _roleSettings,
-            await _userManager.FindByIdAsync(command.UserId),
+            existingUser,
             command.UserId,
             command.RegisteredApp.AppName,
             command.Changer,

@@ -23,9 +23,10 @@ public static class AppRoleNames
 
     public static async Task<IdentityRole> GetAppRoleAsync(RoleManager<IdentityRole> roleManager, string roleId, string? appName)
     {
-        var role = await roleManager.FindByIdAsync(roleId);
+        var role = await roleManager.FindByIdAsync(roleId) ?? throw NoRecordException.ForIdentifier(roleId);
+        var isOtherAppRole = appName is not null && !IsAppRole(role.Name, appName);
 
-        if (role is null || (appName is not null && !IsAppRole(role.Name, appName)))
+        if (isOtherAppRole)
             throw NoRecordException.ForIdentifier(roleId);
 
         return role;

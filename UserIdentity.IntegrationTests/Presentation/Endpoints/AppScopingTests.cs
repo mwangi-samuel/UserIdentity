@@ -95,8 +95,10 @@ public class AppScopingTests(TestingWebAppFactory testingWebAppFactory, ITestOut
         // Assert
         await response.ValidateRequestResponseAsync();
 
+        var roleClaims = TestDbHelper.GetRoleClaims(OwnerRole);
+
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        Assert.Equal("media-file:create", Assert.Single(TestDbHelper.GetRoleClaims(OwnerRole)));
+        Assert.Equal("media-file:create", Assert.Single(roleClaims));
     }
 
     [Fact]

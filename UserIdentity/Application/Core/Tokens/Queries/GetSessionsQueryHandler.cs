@@ -38,11 +38,13 @@ public class GetSessionsQueryHandler(
 
     public async Task<SessionsViewModel> GetItemsAsync(GetSessionsQuery query, CancellationToken cancellationToken = default)
     {
+        var existingUser = await _userManager.FindByIdAsync(query.UserId);
+
         var user = await UserChangeAccess.EnsureAllowedAsync(
             _userManager,
             _userRegisteredAppRepository,
             _roleSettings,
-            await _userManager.FindByIdAsync(query.UserId),
+            existingUser,
             query.UserId,
             query.RegisteredApp.AppName,
             query.Changer,

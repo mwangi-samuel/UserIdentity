@@ -70,10 +70,15 @@ public class UserRepositoryTests(TestingWebAppFactory testingWebAppFactory, ITes
         var byWildcard = await SearchAsync(repository, appId, "test_user");
 
         // Assert
-        Assert.Equal([UserSettingHelper.UserId], byFirstName.Items.Select(user => user.Id));
-        Assert.Equal([UserSettingHelper.UserId], byLastName.Items.Select(user => user.Id));
-        Assert.Equal([UserSettingHelper.UserId], byEmail.Items.Select(user => user.Id));
-        Assert.Equal([UserSettingHelper.UserId], byPhone.Items.Select(user => user.Id));
+        var byFirstNameIds = byFirstName.Items.Select(user => user.Id);
+        var byLastNameIds = byLastName.Items.Select(user => user.Id);
+        var byEmailIds = byEmail.Items.Select(user => user.Id);
+        var byPhoneIds = byPhone.Items.Select(user => user.Id);
+
+        Assert.Equal([UserSettingHelper.UserId], byFirstNameIds);
+        Assert.Equal([UserSettingHelper.UserId], byLastNameIds);
+        Assert.Equal([UserSettingHelper.UserId], byEmailIds);
+        Assert.Equal([UserSettingHelper.UserId], byPhoneIds);
         Assert.Empty(byOtherAppsName.Items);
         Assert.Empty(byWildcard.Items);
         Assert.True(byEmail.Items[0].EmailConfirmed);
@@ -115,11 +120,16 @@ public class UserRepositoryTests(TestingWebAppFactory testingWebAppFactory, ITes
         );
 
         // Assert
-        Assert.Equal([newerUserId, UserSettingHelper.UserId], all.Items.Select(user => user.Id));
+        var allIds = all.Items.Select(user => user.Id);
+        var secondPageIds = secondPage.Items.Select(user => user.Id);
+        var byRoleIds = byRole.Items.Select(user => user.Id);
+        var unconfirmedIds = unconfirmed.Items.Select(user => user.Id);
+
+        Assert.Equal([newerUserId, UserSettingHelper.UserId], allIds);
         Assert.Equal(2, secondPage.TotalCount);
-        Assert.Equal([UserSettingHelper.UserId], secondPage.Items.Select(user => user.Id));
-        Assert.Equal([UserSettingHelper.UserId], byRole.Items.Select(user => user.Id));
-        Assert.Equal([newerUserId], unconfirmed.Items.Select(user => user.Id));
+        Assert.Equal([UserSettingHelper.UserId], secondPageIds);
+        Assert.Equal([UserSettingHelper.UserId], byRoleIds);
+        Assert.Equal([newerUserId], unconfirmedIds);
         Assert.Equal(1, unconfirmed.TotalCount);
     }
 

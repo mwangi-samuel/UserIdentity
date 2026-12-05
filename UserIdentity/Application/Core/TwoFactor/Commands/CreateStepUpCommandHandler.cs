@@ -140,9 +140,11 @@ public class CreateStepUpCommandHandler(
     )
     {
         if (method == TwoFactorMethod.Authenticator)
-            return await AuthenticatorCodes.IsValidAsync(_userManager, user, command.Code)
-                ? CodeCheckOutcome.Verified
-                : CodeCheckOutcome.WrongCode;
+        {
+            var isValid = await AuthenticatorCodes.IsValidAsync(_userManager, user, command.Code);
+
+            return isValid ? CodeCheckOutcome.Verified : CodeCheckOutcome.WrongCode;
+        }
 
         var outcome = await _codeCheckService.CheckAsync(
             command.RegisteredApp.AppName,

@@ -76,9 +76,14 @@ public class UserDetailsEndpointsTests(TestingWebAppFactory testingWebAppFactory
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.Response.StatusCode);
         Assert.Null(TestDbHelper.GetUserEntityWithNoTracking(UserSettingHelper.UserId)?.LastName);
-        Assert.Null(
-            await FindMessageSentToAsync(NatsTestHelper.ContactChangedSubject, UserSettingHelper.UserEmail, TimeSpan.FromSeconds(1))
+
+        var notice = await FindMessageSentToAsync(
+            NatsTestHelper.ContactChangedSubject,
+            UserSettingHelper.UserEmail,
+            TimeSpan.FromSeconds(1)
         );
+
+        Assert.Null(notice);
     }
 
     [Fact]
@@ -126,7 +131,8 @@ public class UserDetailsEndpointsTests(TestingWebAppFactory testingWebAppFactory
         Assert.Equal(HttpStatusCode.OK, response.Response.StatusCode);
         Assert.Equal("Helped", TestDbHelper.GetUserEntityWithNoTracking(targetUserId)?.FirstName);
 
-        var data = (await FindMessageSentToAsync(NatsTestHelper.ContactChangedSubject, OtherUserEmail))?.GetData<UserMessageData>();
+        var notice = await FindMessageSentToAsync(NatsTestHelper.ContactChangedSubject, OtherUserEmail);
+        var data = notice?.GetData<UserMessageData>();
 
         Assert.Equal(nameof(ContactChange.Phone), data?.Change);
         Assert.Null(data?.Device);
@@ -205,7 +211,8 @@ public class UserDetailsEndpointsTests(TestingWebAppFactory testingWebAppFactory
         var response = await HttpClient.SendValidAuthRequestAsync(HttpMethod.Get, OtherUserEmailUri);
 
         // Assert
-        var user = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync())?["user"];
+        var responseString = await response.ValidateRequestResponseAsync();
+        var user = SerDeHelper.Deserialize<JObject>(responseString)?["user"];
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(targetUserId, $"{user?["id"]}");
@@ -250,7 +257,8 @@ public class UserDetailsEndpointsTests(TestingWebAppFactory testingWebAppFactory
         var response = await HttpClient.SendValidAuthRequestAsync(HttpMethod.Get, OtherUserEmailUri);
 
         // Assert
-        var user = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync())?["user"];
+        var responseString = await response.ValidateRequestResponseAsync();
+        var user = SerDeHelper.Deserialize<JObject>(responseString)?["user"];
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(targetUserId, $"{user?["id"]}");
@@ -355,7 +363,10 @@ public class UserDetailsEndpointsTests(TestingWebAppFactory testingWebAppFactory
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.Response.StatusCode);
         Assert.Equal(ContactMask.Email(OtherUserEmail), $"{response.Body["codeSentTo"]}");
-        Assert.Null(await FindMessageSentToAsync(NatsTestHelper.LoginCodeRequestedSubject, OtherUserEmail, TimeSpan.FromSeconds(1)));
+
+        var loginCode = await FindMessageSentToAsync(NatsTestHelper.LoginCodeRequestedSubject, OtherUserEmail, TimeSpan.FromSeconds(1));
+
+        Assert.Null(loginCode);
         Assert.Equal(1, TestDbHelper.CountAccountLimitEvents(UserSettingHelper.UserId, AccountLimitKind.LoginCodeSent));
     }
 
@@ -502,6 +513,9 @@ public class UserDetailsEndpointsTests(TestingWebAppFactory testingWebAppFactory
 
         var response = await HttpClient.SendAsync(httpRequest, TestContext.Current.CancellationToken);
 
-        return (response, SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync()) ?? []);
+        var responseString = await response.ValidateRequestResponseAsync();
+        var responseBody = SerDeHelper.Deserialize<JObject>(responseString) ?? [];
+
+        return (response, responseBody);
     }
 }

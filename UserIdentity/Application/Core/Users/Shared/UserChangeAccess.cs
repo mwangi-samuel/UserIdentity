@@ -19,21 +19,27 @@ public static class UserChangeAccess
         CancellationToken cancellationToken
     )
     {
-        if (
-            user is null
-            || !await userRegisteredAppRepository.IsUserRegisteredForAppAsync(user.Id, appName, cancellationToken)
-            || !IsAllowed(changer, user.Id, await userManager.GetRolesAsync(user), appName, roleSettings)
-        )
+        if (user is null)
+            throw NoRecordException.ForIdentifier(identifier);
+
+        var isRegisteredForApp = await userRegisteredAppRepository.IsUserRegisteredForAppAsync(user.Id, appName, cancellationToken);
+
+        if (!isRegisteredForApp)
+            throw NoRecordException.ForIdentifier(identifier);
+
+        var roles = await userManager.GetRolesAsync(user);
+
+        if (!IsAllowed(changer, user.Id, roles, appName, roleSettings))
             throw NoRecordException.ForIdentifier(identifier);
 
         return user;
     }
 
-    public static bool IsAllowed(
-        UserChanger changer,
-        string userId,
-        IEnumerable<string> roles,
-        string appName,
-        RoleSettings roleSettings
-    ) => changer.IsGlobalAdmin || changer.IsUser(userId) || !AppRoleNames.HoldsAdminRole(roles, appName, roleSettings);
+    public static bool IsAllowed(UserChanger changer, string userId, IEnumerable<string> roles, string appName, RoleSettings roleSettings)
+    {
+        var changesOwnAccount = changer.IsUser(userId);
+        var holdsAdminRole = AppRoleNames.HoldsAdminRole(roles, appName, roleSettings);
+
+        return changer.IsGlobalAdmin || changesOwnAccount || !holdsAdminRole;
+    }
 }

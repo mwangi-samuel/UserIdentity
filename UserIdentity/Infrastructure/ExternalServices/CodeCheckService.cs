@@ -60,18 +60,18 @@ public class CodeCheckService(
 
     private async Task<CodeCheckResponse?> SendAsync(string url, string appName, object content, CancellationToken cancellationToken)
     {
+        var serviceToken = GenerateServiceToken(
+            CurrentServiceName,
+            appName,
+            ResolveServiceResource(_codeCheckSettings.ServiceName, "message"),
+            ScopeActions.Create
+        );
+
         var requestMessage = _httpRequestSender
             .CreateHttpRequestMessage(HttpMethod.Post, url)
             .WithXRequestId(ResolveRequestId())
             .WithHttpContent(content)
-            .WithBearerToken(
-                GenerateServiceToken(
-                    CurrentServiceName,
-                    appName,
-                    ResolveServiceResource(_codeCheckSettings.ServiceName, "message"),
-                    ScopeActions.Create
-                )
-            );
+            .WithBearerToken(serviceToken);
 
         return await _httpRequestSender.SendRequestAsync<CodeCheckResponse>(
             TargetServiceName,

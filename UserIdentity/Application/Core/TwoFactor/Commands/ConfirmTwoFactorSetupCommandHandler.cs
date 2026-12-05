@@ -97,9 +97,11 @@ public class ConfirmTwoFactorSetupCommandHandler(
             var loginTicket = secondStep.LoginTicket;
             var method = loginTicket.Method ?? throw new InvalidDataException(ErrorMessages.TwoFactor.ChooseMethodFirst);
 
-            var signInSettings = (
-                await _getSignInSettingsQueryHandler.GetItemAsync(new GetSignInSettingsQuery(registeredApp.Id), cancellationToken)
-            ).SignInSettings;
+            var signInSettingsViewModel = await _getSignInSettingsQueryHandler.GetItemAsync(
+                new GetSignInSettingsQuery(registeredApp.Id),
+                cancellationToken
+            );
+            var signInSettings = signInSettingsViewModel.SignInSettings;
 
             if (!AllowedTwoFactorMethods.For(signInSettings).Contains(method))
                 throw new InvalidDataException(ErrorMessages.TwoFactor.MethodNotAllowed);
@@ -164,16 +166,19 @@ public class ConfirmTwoFactorSetupCommandHandler(
         ConfirmTwoFactorSetupCommand command,
         LoginTicketEntity loginTicket,
         CancellationToken cancellationToken
-    ) =>
-        loginTicket.CodeAction is null || loginTicket.CodeCorrelationId is null || loginTicket.PhoneNumber is null
-            ? CodeCheckOutcome.NotFound
-            : await _codeCheckService.CheckAsync(
-                command.RegisteredApp.AppName,
-                loginTicket.CodeAction,
-                loginTicket.CodeCorrelationId,
-                command.Code!,
-                cancellationToken
-            );
+    )
+    {
+        if (loginTicket is not { CodeAction: { } codeAction, CodeCorrelationId: { } codeCorrelationId, PhoneNumber: not null })
+            return CodeCheckOutcome.NotFound;
+
+        return await _codeCheckService.CheckAsync(
+            command.RegisteredApp.AppName,
+            codeAction,
+            codeCorrelationId,
+            command.Code!,
+            cancellationToken
+        );
+    }
 
     private async Task<List<string>> SaveMethodAsync(
         ConfirmTwoFactorSetupCommand command,
@@ -191,7 +196,8 @@ public class ConfirmTwoFactorSetupCommandHandler(
         {
             user.PhoneNumber = loginTicket.PhoneNumber;
             user.PhoneNumberConfirmed = true;
-            IdentityResults.EnsureSucceeded(await _userManager.UpdateAsync(user));
+            var updateResult = await _userManager.UpdateAsync(user);
+            IdentityResults.EnsureSucceeded(updateResult);
         }
 
         if (method != TwoFactorMethod.Authenticator)
@@ -200,7 +206,8 @@ public class ConfirmTwoFactorSetupCommandHandler(
         userDetails.TwoFactorMethod = method;
         userDetails.UpdateEntityAuditFields(user.Id, now);
 
-        IdentityResults.EnsureSucceeded(await _userManager.SetTwoFactorEnabledAsync(user, true));
+        var enableResult = await _userManager.SetTwoFactorEnabledAsync(user, true);
+        IdentityResults.EnsureSucceeded(enableResult);
 
         var recoveryCodes =
             await _userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, _twoFactorSettings.RecoveryCodeCount)

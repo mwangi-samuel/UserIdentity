@@ -57,11 +57,17 @@ public class CreateUserRoleCommandHandler(
     {
         var user = await _userManager.FindByIdAsync(command.UserId) ?? throw NoRecordException.ForIdentifier(command.UserId);
 
-        if (
-            command.AppName is not null
-            && !await _userRegisteredAppRepository.IsUserRegisteredForAppAsync(command.UserId, command.AppName, cancellationToken)
-        )
-            throw NoRecordException.ForIdentifier(command.UserId);
+        if (command.AppName is not null)
+        {
+            var isRegisteredForApp = await _userRegisteredAppRepository.IsUserRegisteredForAppAsync(
+                command.UserId,
+                command.AppName,
+                cancellationToken
+            );
+
+            if (!isRegisteredForApp)
+                throw NoRecordException.ForIdentifier(command.UserId);
+        }
 
         var role = await AppRoleNames.GetAppRoleAsync(_roleManager, command.RoleId, command.AppName);
 

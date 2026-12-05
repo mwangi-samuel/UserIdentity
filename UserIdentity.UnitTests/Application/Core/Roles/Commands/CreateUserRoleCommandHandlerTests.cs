@@ -116,8 +116,9 @@ public class CreateUserRoleCommandHandlerTests
         A.CallTo(() => _roleManager.FindByIdAsync(command.RoleId)).Returns(existingRole);
         A.CallTo(() => _userManager.IsInRoleAsync(A<IdentityUser>.That.Matches(u => u.Id == command.UserId), existingRole.Name))
             .Returns(Task.FromResult(false));
+        var failedResult = Task.FromResult(IdentityResult.Failed());
         A.CallTo(() => _userManager.AddToRoleAsync(A<IdentityUser>.That.Matches(u => u.Id == command.UserId), existingRole.Name))
-            .Returns(Task.FromResult(IdentityResult.Failed()));
+            .Returns(failedResult);
 
         CreateUserRoleCommandHandler handler = new(
             _roleManager,

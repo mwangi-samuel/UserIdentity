@@ -45,12 +45,14 @@ public sealed class StubHttpServer : IAsyncDisposable
     {
         using var reader = new StreamReader(context.Request.Body);
 
-        var request = new StubHttpRequest(
-            context.Request.Path,
-            context.Request.Query.ToDictionary(parameter => parameter.Key, parameter => $"{parameter.Value}"),
-            context.Request.Headers.ToDictionary(header => header.Key, header => $"{header.Value}", StringComparer.OrdinalIgnoreCase),
-            await reader.ReadToEndAsync(context.RequestAborted)
+        var query = context.Request.Query.ToDictionary(parameter => parameter.Key, parameter => $"{parameter.Value}");
+        var headers = context.Request.Headers.ToDictionary(
+            header => header.Key,
+            header => $"{header.Value}",
+            StringComparer.OrdinalIgnoreCase
         );
+        var body = await reader.ReadToEndAsync(context.RequestAborted);
+        var request = new StubHttpRequest(context.Request.Path, query, headers, body);
 
         _requests.Enqueue(request);
 

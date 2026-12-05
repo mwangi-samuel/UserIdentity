@@ -28,9 +28,10 @@ public sealed class TestBackend
         DateTimeOffset? signedAt = null
     )
     {
+        var json = JsonConvert.SerializeObject(body);
         var httpRequest = new HttpRequestMessage(method, new Uri(_serviceAddress, path))
         {
-            Content = new ByteArrayContent(Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(body))),
+            Content = new ByteArrayContent(Encoding.UTF8.GetBytes(json)),
         };
         httpRequest.Content.Headers.ContentType = new MediaTypeHeaderValue(MediaTypeNames.Application.Json);
         httpRequest.AddXApiKey();

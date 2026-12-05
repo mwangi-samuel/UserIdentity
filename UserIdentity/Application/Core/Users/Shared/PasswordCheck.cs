@@ -16,10 +16,14 @@ public static class PasswordCheck
         CancellationToken cancellationToken
     )
     {
-        if (await userManager.IsLockedOutAsync(user))
+        var isLockedOut = await userManager.IsLockedOutAsync(user);
+
+        if (isLockedOut)
             throw new InvalidDataException(ErrorMessages.Users.AccountLocked);
 
-        if (await userManager.CheckPasswordAsync(user, password))
+        var isPasswordCorrect = await userManager.CheckPasswordAsync(user, password);
+
+        if (isPasswordCorrect)
             return;
 
         await recordFailedSignInCommandHandler.CreateItemAsync(new RecordFailedSignInCommand(user, false), user.Id, cancellationToken);

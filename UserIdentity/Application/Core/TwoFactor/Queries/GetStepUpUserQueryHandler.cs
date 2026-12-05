@@ -37,7 +37,9 @@ public class GetStepUpUserQueryHandler(
 
         var user = await _userManager.FindByIdAsync(query.UserId) ?? throw NoRecordException.ForIdentifier(query.UserId);
 
-        if (await _userManager.IsLockedOutAsync(user))
+        var isLockedOut = await _userManager.IsLockedOutAsync(user);
+
+        if (isLockedOut)
             throw new InvalidDataException(ErrorMessages.Users.AccountLocked);
 
         var failedSecondSteps = await _getAccountLimitQueryHandler.GetItemAsync(
@@ -52,9 +54,11 @@ public class GetStepUpUserQueryHandler(
             await _userRepository.GetUserDtoAsync(user.Id, query.RegisteredApp.AppName, cancellationToken)
             ?? throw NoRecordException.ForIdentifier(query.UserId);
 
-        var signInSettings = (
-            await _getSignInSettingsQueryHandler.GetItemAsync(new GetSignInSettingsQuery(query.RegisteredApp.Id), cancellationToken)
-        ).SignInSettings;
+        var signInSettingsViewModel = await _getSignInSettingsQueryHandler.GetItemAsync(
+            new GetSignInSettingsQuery(query.RegisteredApp.Id),
+            cancellationToken
+        );
+        var signInSettings = signInSettingsViewModel.SignInSettings;
 
         var method =
             AllowedTwoFactorMethods.InUse(signInSettings, userDetails.TwoFactorMethod)

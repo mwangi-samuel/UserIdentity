@@ -50,8 +50,9 @@ public sealed class ProtectedUserStoreTests : IDisposable
         var key = await _store.GetAuthenticatorKeyAsync(_user, TestContext.Current.CancellationToken);
 
         // Assert
+        var storedKey = await StoredValueAsync(UserTokenNames.AuthenticatorKey);
         Assert.Equal("JBSWY3DPEHPK3PXP", key);
-        Assert.DoesNotContain("JBSWY3DPEHPK3PXP", await StoredValueAsync(UserTokenNames.AuthenticatorKey));
+        Assert.DoesNotContain("JBSWY3DPEHPK3PXP", storedKey);
     }
 
     [Fact]
@@ -77,10 +78,11 @@ public sealed class ProtectedUserStoreTests : IDisposable
         var count = await _store.CountCodesAsync(_user, TestContext.Current.CancellationToken);
 
         // Assert
+        var storedCodes = await StoredValueAsync(UserTokenNames.RecoveryCodes);
         Assert.True(redeemed);
         Assert.False(redeemedAgain);
         Assert.Equal(2, count);
-        Assert.DoesNotContain("aaaa-1111", await StoredValueAsync(UserTokenNames.RecoveryCodes));
+        Assert.DoesNotContain("aaaa-1111", storedCodes);
     }
 
     [Fact]
@@ -98,14 +100,15 @@ public sealed class ProtectedUserStoreTests : IDisposable
         Assert.Equal(0, count);
     }
 
-    private async Task<string> StoredValueAsync(string tokenName) =>
-        (
-            await _context
-                .Set<IdentityUserToken<string>>()
-                .SingleAsync(
-                    token =>
-                        token.UserId == _user.Id && token.LoginProvider == UserTokenNames.InternalLoginProvider && token.Name == tokenName,
-                    TestContext.Current.CancellationToken
-                )
-        ).Value!;
+    private async Task<string> StoredValueAsync(string tokenName)
+    {
+        var storedToken = await _context
+            .Set<IdentityUserToken<string>>()
+            .SingleAsync(
+                token => token.UserId == _user.Id && token.LoginProvider == UserTokenNames.InternalLoginProvider && token.Name == tokenName,
+                TestContext.Current.CancellationToken
+            );
+
+        return storedToken.Value!;
+    }
 }

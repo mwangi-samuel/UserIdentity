@@ -31,8 +31,9 @@ public class UserListEndpointsTests(TestingWebAppFactory testingWebAppFactory, I
         Assert.Equal(2, response.Body["totalCount"]?.Value<int>());
 
         var users = response.Body["users"]?.ToObject<List<JObject>>() ?? [];
+        var userIds = users.Select(user => $"{user["id"]}");
 
-        Assert.Equal([appUserId, UserSettingHelper.UserId], users.Select(user => $"{user["id"]}"));
+        Assert.Equal([appUserId, UserSettingHelper.UserId], userIds);
         Assert.DoesNotContain(users, user => $"{user["id"]}" == otherAppUserId);
 
         var appUser = users[0];
@@ -128,6 +129,9 @@ public class UserListEndpointsTests(TestingWebAppFactory testingWebAppFactory, I
         var request = await HttpClient.CreateAuthorizedHttpRequestMessageAsync(HttpMethod.Get, BaseUri + query, appName);
         var response = await HttpClient.SendAsync(request, TestContext.Current.CancellationToken);
 
-        return (response, SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync()) ?? []);
+        var responseString = await response.ValidateRequestResponseAsync();
+        var responseBody = SerDeHelper.Deserialize<JObject>(responseString) ?? [];
+
+        return (response, responseBody);
     }
 }

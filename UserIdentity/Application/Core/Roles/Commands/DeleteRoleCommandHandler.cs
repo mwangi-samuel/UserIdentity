@@ -38,7 +38,9 @@ public class DeleteRoleCommandHandler(
         if (command.AppName is not null && AppRoleNames.IsAppAdminRole(role.Name, command.AppName, _roleSettings))
             throw new IllegalOperationException(ErrorMessages.Roles.AdminRoleNotManaged);
 
-        if ((await _inviteCodeRepository.GetUnusedEntityItemsByRoleAsync(role.Name!, cancellationToken)).Count > 0)
+        var unusedInviteCodes = await _inviteCodeRepository.GetUnusedEntityItemsByRoleAsync(role.Name!, cancellationToken);
+
+        if (unusedInviteCodes.Count > 0)
             throw new IllegalOperationException(ErrorMessages.Roles.GrantedByUnusedInvites);
 
         var deleteRoleResult = await _roleManager.DeleteAsync(role);

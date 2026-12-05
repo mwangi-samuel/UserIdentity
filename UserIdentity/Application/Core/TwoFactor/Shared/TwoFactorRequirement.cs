@@ -6,12 +6,10 @@ namespace UserIdentity.Application.Core.TwoFactor.Shared;
 
 public static class TwoFactorRequirement
 {
-    public static bool IsRequired(
-        AppSignInSettingsDto signInSettings,
-        IEnumerable<string> roles,
-        string appName,
-        RoleSettings roleSettings
-    ) =>
-        signInSettings.RequireTwoFactor
-        || (signInSettings.RequireTwoFactorForAdmins && AppRoleNames.HoldsAdminRole(roles, appName, roleSettings));
+    public static bool IsRequired(AppSignInSettingsDto signInSettings, IEnumerable<string> roles, string appName, RoleSettings roleSettings)
+    {
+        var isRequiredForAdmin = signInSettings.RequireTwoFactorForAdmins && AppRoleNames.HoldsAdminRole(roles, appName, roleSettings);
+
+        return signInSettings.RequireTwoFactor || isRequiredForAdmin;
+    }
 }

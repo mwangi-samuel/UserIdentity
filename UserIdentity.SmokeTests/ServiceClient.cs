@@ -30,10 +30,12 @@ public sealed class ServiceClient : IDisposable
     public void SignIn(string accessToken) =>
         _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
 
-    public async Task SignInAsBootstrapAdminAsync(CancellationToken cancellationToken) =>
-        SignIn(
-            (await LogInAsync(ImageFixture.BootstrapAdminUserName, ImageFixture.BootstrapAdminPassword, cancellationToken))!.AccessToken
-        );
+    public async Task SignInAsBootstrapAdminAsync(CancellationToken cancellationToken)
+    {
+        var session = await LogInAsync(ImageFixture.BootstrapAdminUserName, ImageFixture.BootstrapAdminPassword, cancellationToken);
+
+        SignIn(session!.AccessToken);
+    }
 
     public Task<HttpResponseMessage> GetAsync(string path, CancellationToken cancellationToken) =>
         _httpClient.GetAsync(path, cancellationToken);
@@ -99,7 +101,9 @@ public sealed class ServiceClient : IDisposable
             cancellationToken
         );
 
-        return ReadSession((await ReadAsync(response, HttpStatusCode.OK, cancellationToken))["userToken"]!);
+        var body = await ReadAsync(response, HttpStatusCode.OK, cancellationToken);
+
+        return ReadSession(body["userToken"]!);
     }
 
     public static async Task<JsonNode> ReadAsync(

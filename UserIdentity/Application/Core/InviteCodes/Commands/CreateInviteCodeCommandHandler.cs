@@ -56,17 +56,21 @@ public class CreateInviteCodeCommandHandler(
         CancellationToken cancellationToken = default
     )
     {
+        var inviteRole = await ResolveRoleAsync(command.Role, command.AppName);
+
         var entity = new InviteCodeEntity
         {
             UserEmail = command.UserEmail,
             InviteCode = command.InviteCode,
-            Role = await ResolveRoleAsync(command.Role, command.AppName),
+            Role = inviteRole,
             AppId = command.AppId,
         };
 
         await CreateEntityItemAsync(entity, userId, cancellationToken);
 
-        return new InviteCodeViewModel { InviteCode = await Repository.GetEntityDtoByIdAsync(entity.Id, cancellationToken) };
+        var inviteCode = await Repository.GetEntityDtoByIdAsync(entity.Id, cancellationToken);
+
+        return new InviteCodeViewModel { InviteCode = inviteCode };
     }
 
     private async Task<string?> ResolveRoleAsync(string? roleName, string appName)
@@ -76,11 +80,12 @@ public class CreateInviteCodeCommandHandler(
 
         roleName = roleName.Trim();
 
-        if (
-            !AppRoleNames.IsAppRole(roleName, appName)
-            || AppRoleNames.IsAppAdminRole(roleName, appName, _roleSettings)
-            || AppRoleNames.IsGlobalAdminRole(roleName, _roleSettings.GlobalAdminRole)
-        )
+        var isAppRole = AppRoleNames.IsAppRole(roleName, appName);
+        var isAdminRole =
+            AppRoleNames.IsAppAdminRole(roleName, appName, _roleSettings)
+            || AppRoleNames.IsGlobalAdminRole(roleName, _roleSettings.GlobalAdminRole);
+
+        if (!isAppRole || isAdminRole)
             throw new InvalidDataException(ErrorMessages.InviteCodes.RoleNotGrantable(AppRoleNames.Prefix(appName)));
 
         var role =

@@ -118,7 +118,8 @@ public class ImageSmokeTests(ImageFixture fixture) : IClassFixture<ImageFixture>
 
         await ConfirmAsync(client, user);
 
-        var session = (await client.LogInAsync(user.UserName, ServiceClient.Password, _cancellationToken))!;
+        var loggedIn = await client.LogInAsync(user.UserName, ServiceClient.Password, _cancellationToken);
+        var session = loggedIn!;
         client.SignIn(session.AccessToken);
         var profile = await client.GetAsync($"/api/v1/user/{user.Id}", _cancellationToken);
 
@@ -315,7 +316,9 @@ public class ImageSmokeTests(ImageFixture fixture) : IClassFixture<ImageFixture>
         request.Headers.Add("X-App-Name", ServiceClient.AppName);
         request.Headers.Add("X-App-Backend", backendName);
         request.Headers.Add("X-Timestamp", timestamp);
-        request.Headers.Add("X-Signature", Convert.ToBase64String(signer.GenerateSignature()));
+        var signature = Convert.ToBase64String(signer.GenerateSignature());
+
+        request.Headers.Add("X-Signature", signature);
 
         // Act
         var response = await httpClient.SendAsync(request, _cancellationToken);
@@ -396,11 +399,19 @@ public class ImageSmokeTests(ImageFixture fixture) : IClassFixture<ImageFixture>
         client.SignIn(session!.AccessToken);
     }
 
-    private async Task<JsonNode> ReadOkAsync(ServiceClient client, string path) =>
-        await ServiceClient.ReadAsync(await client.GetAsync(path, _cancellationToken), HttpStatusCode.OK, _cancellationToken);
+    private async Task<JsonNode> ReadOkAsync(ServiceClient client, string path)
+    {
+        var response = await client.GetAsync(path, _cancellationToken);
 
-    private async Task<JsonNode> ReadCreatedAsync(ServiceClient client, string path, object body) =>
-        await ServiceClient.ReadAsync(await client.PostAsync(path, body, _cancellationToken), HttpStatusCode.Created, _cancellationToken);
+        return await ServiceClient.ReadAsync(response, HttpStatusCode.OK, _cancellationToken);
+    }
+
+    private async Task<JsonNode> ReadCreatedAsync(ServiceClient client, string path, object body)
+    {
+        var response = await client.PostAsync(path, body, _cancellationToken);
+
+        return await ServiceClient.ReadAsync(response, HttpStatusCode.Created, _cancellationToken);
+    }
 
     private async Task<bool> WaitUntilAsync(Func<Task<bool>> condition, TimeSpan timeout)
     {
@@ -408,7 +419,9 @@ public class ImageSmokeTests(ImageFixture fixture) : IClassFixture<ImageFixture>
 
         while (DateTime.UtcNow < deadline)
         {
-            if (await condition())
+            var holds = await condition();
+
+            if (holds)
                 return true;
 
             await Task.Delay(_pollInterval, _cancellationToken);

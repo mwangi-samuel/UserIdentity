@@ -96,9 +96,9 @@ public class CreateRoleCommandHandlerTests
         // Arrange
         CreateRoleCommand command = new() { RoleName = "admin" };
 
+        var failedResult = Task.FromResult(IdentityResult.Failed());
         A.CallTo(() => _roleManager.FindByNameAsync(command.RoleName)).Returns(default(IdentityRole));
-        A.CallTo(() => _roleManager.CreateAsync(A<IdentityRole>.That.Matches(r => r.Name == command.RoleName)))
-            .Returns(Task.FromResult(IdentityResult.Failed()));
+        A.CallTo(() => _roleManager.CreateAsync(A<IdentityRole>.That.Matches(r => r.Name == command.RoleName))).Returns(failedResult);
 
         CreateRoleCommandHandler handler = new(_roleManager);
 

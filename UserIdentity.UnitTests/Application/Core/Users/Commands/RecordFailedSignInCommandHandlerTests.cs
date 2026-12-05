@@ -72,9 +72,9 @@ public class RecordFailedSignInCommandHandlerTests
     {
         // Arrange
         var reloadedUser = new IdentityUser { Id = _user.Id };
+        var concurrencyFailure = IdentityResult.Failed(new IdentityErrorDescriber().ConcurrencyFailure());
 
-        A.CallTo(() => _userManager.AccessFailedAsync(_user))
-            .Returns(IdentityResult.Failed(new IdentityErrorDescriber().ConcurrencyFailure()));
+        A.CallTo(() => _userManager.AccessFailedAsync(_user)).Returns(concurrencyFailure);
         A.CallTo(() => _userManager.FindByIdAsync(_user.Id)).Returns(reloadedUser);
         A.CallTo(() => _userManager.AccessFailedAsync(reloadedUser)).Returns(IdentityResult.Success);
 

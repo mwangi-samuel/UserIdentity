@@ -23,7 +23,8 @@ public class GetRolesQueryHandlerTests
         var vm = await handler.GetItemsAsync(new GetRolesQuery { AppName = "TestApp" }, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(["testapp:admin", "testapp:user"], vm.Roles.Select(role => role.Name));
+        var roleNames = vm.Roles.Select(role => role.Name);
+        Assert.Equal(["testapp:admin", "testapp:user"], roleNames);
     }
 
     [Fact]

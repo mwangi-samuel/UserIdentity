@@ -126,6 +126,14 @@ CSharpier owns the layout of C# and project files. `.editorconfig` holds its ind
 - Give every non-interface member explicit accessibility, and make fields `readonly`.
 - Add parentheses for clarity in arithmetic and relational expressions.
 
+**One step per line**
+- An `await`, a query, or a call whose result goes into another call gets a named `var` first.
+- No `await` inside arguments, a `foreach` header or an `if` condition; no `(await x).Member`; no call three deep (`A(B(C()))`).
+- A long condition becomes named checks, with a null guard first as its own early return.
+- Exceptions: an `await` behind `&&`, `||` or `?:` that must not always run, `await x ?? throw`, `while (await ...)`, a short single call in a `foreach` header, and library one-liners such as hashing.
+- Lambdas that EF Core or a mocking library reads as expressions (`Where(e => ...)`, `A.CallTo(() => ...)`, `It.IsAny<T>()`) keep their shape, since they can't hold statements.
+- Tests follow it too: `var response = await ...;` before the assertion.
+
 **Blank lines**
 - At most one blank line in a row.
 - Leave a blank line after every block.

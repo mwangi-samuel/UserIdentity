@@ -562,17 +562,17 @@ public sealed class TestDbHelper(
 
     public void CreateAccountLimitEvents(string userId, AccountLimitKind kind, int count)
     {
-        _appDbContext.AccountLimitEvent.AddRange(
-            Enumerable
-                .Range(0, count)
-                .Select(index => new AccountLimitEventEntity
-                {
-                    Id = Guid.CreateVersion7(),
-                    UserId = userId,
-                    Kind = kind,
-                    CreatedAt = DateTime.UtcNow.AddMinutes(-index - 1),
-                })
-        );
+        var events = Enumerable
+            .Range(0, count)
+            .Select(index => new AccountLimitEventEntity
+            {
+                Id = Guid.CreateVersion7(),
+                UserId = userId,
+                Kind = kind,
+                CreatedAt = DateTime.UtcNow.AddMinutes(-index - 1),
+            });
+
+        _appDbContext.AccountLimitEvent.AddRange(events);
         _appDbContext.SaveChanges();
     }
 

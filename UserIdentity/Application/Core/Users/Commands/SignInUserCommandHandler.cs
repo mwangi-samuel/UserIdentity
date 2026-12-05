@@ -69,7 +69,8 @@ public class SignInUserCommandHandler(
         if (command.EmailProven && !user.EmailConfirmed)
         {
             user.EmailConfirmed = true;
-            IdentityResults.EnsureSucceeded(await _userManager.UpdateAsync(user));
+            var updateResult = await _userManager.UpdateAsync(user);
+            IdentityResults.EnsureSucceeded(updateResult);
         }
 
         if (command.EmailProven)
@@ -79,9 +80,11 @@ public class SignInUserCommandHandler(
             await _userRepository.GetUserDtoAsync(user.Id, registeredApp.AppName, cancellationToken)
             ?? throw new InvalidCredentialException($"User {user.Id} has no profile for app {registeredApp.AppName}");
 
-        var signInSettings = (
-            await _getSignInSettingsQueryHandler.GetItemAsync(new GetSignInSettingsQuery(registeredApp.Id), cancellationToken)
-        ).SignInSettings;
+        var signInSettingsViewModel = await _getSignInSettingsQueryHandler.GetItemAsync(
+            new GetSignInSettingsQuery(registeredApp.Id),
+            cancellationToken
+        );
+        var signInSettings = signInSettingsViewModel.SignInSettings;
 
         var method = AllowedTwoFactorMethods.InUse(signInSettings, userDto.TwoFactorMethod);
 
@@ -102,7 +105,9 @@ public class SignInUserCommandHandler(
         if (method is { } userMethod)
             return await SecondFactorAsync(command, userDto, userMethod, cancellationToken);
 
-        if (TwoFactorRequirement.IsRequired(signInSettings, await _userManager.GetRolesAsync(user), registeredApp.AppName, _roleSettings))
+        var roles = await _userManager.GetRolesAsync(user);
+
+        if (TwoFactorRequirement.IsRequired(signInSettings, roles, registeredApp.AppName, _roleSettings))
             return command.EmailProven
                 ? await SetUpSecondFactorAsync(command, userDto, signInSettings, cancellationToken)
                 : await ConfirmEmailAsync(command, userDto, cancellationToken);
@@ -114,7 +119,8 @@ public class SignInUserCommandHandler(
     {
         var user = command.User;
 
-        IdentityResults.EnsureSucceeded(await _userManager.ResetAccessFailedCountAsync(user));
+        var resetResult = await _userManager.ResetAccessFailedCountAsync(user);
+        IdentityResults.EnsureSucceeded(resetResult);
         await _userRepository.ActivateAsync(user.Id, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
 
         var session = await _startSessionCommandHandler.CreateItemAsync(

@@ -79,12 +79,13 @@ public class DeleteUserCommandHandler(
     )
     {
         var appName = command.RegisteredApp.AppName;
+        var existingUser = await _userManager.FindByIdAsync(command.UserId);
 
         var user = await UserChangeAccess.EnsureAllowedAsync(
             _userManager,
             _userRegisteredAppRepository,
             _roleSettings,
-            await _userManager.FindByIdAsync(command.UserId),
+            existingUser,
             command.UserId,
             appName,
             command.Changer,
@@ -108,8 +109,15 @@ public class DeleteUserCommandHandler(
 
         var globalAdminRole = _roleSettings.GlobalAdminRole.TrimAndLowerInvariant();
 
-        if (await _userManager.IsInRoleAsync(user, globalAdminRole) && (await _userManager.GetUsersInRoleAsync(globalAdminRole)).Count == 1)
-            throw new IllegalOperationException(ErrorMessages.Users.LastGlobalAdmin);
+        var isGlobalAdmin = await _userManager.IsInRoleAsync(user, globalAdminRole);
+
+        if (isGlobalAdmin)
+        {
+            var globalAdmins = await _userManager.GetUsersInRoleAsync(globalAdminRole);
+
+            if (globalAdmins.Count == 1)
+                throw new IllegalOperationException(ErrorMessages.Users.LastGlobalAdmin);
+        }
 
         var userDetails = await _userRepository.GetEntityItemAsync(user.Id, cancellationToken);
 
@@ -120,24 +128,24 @@ public class DeleteUserCommandHandler(
             await _inviteCodeRepository.DeleteEntityItemsForUserAsync(user.Id, cancellationToken);
             await _waitListRepository.DeleteEntityItemsForUserAsync(user.Id, cancellationToken);
 
+            var accountDeletionNotice = UserMessages.AccountDeletion(
+                user,
+                userDetails,
+                appName,
+                command.Changer.NoticeContext(user.Id, command.RequestContext),
+                now
+            );
+
             await _createOutboxMessageCommandHandler.CreateItemAsync(
-                new CreateOutboxMessageCommand(
-                    UserMessages.UserDeleted,
-                    UserMessages.AccountDeletion(
-                        user,
-                        userDetails,
-                        appName,
-                        command.Changer.NoticeContext(user.Id, command.RequestContext),
-                        now
-                    )
-                ),
+                new CreateOutboxMessageCommand(UserMessages.UserDeleted, accountDeletionNotice),
                 userId,
                 cancellationToken
             );
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-            IdentityResults.EnsureSucceeded(await _userManager.DeleteAsync(user));
+            var deleteResult = await _userManager.DeleteAsync(user);
+            IdentityResults.EnsureSucceeded(deleteResult);
 
             await _unitOfWork.CommitTransactionAsync(cancellationToken);
         }

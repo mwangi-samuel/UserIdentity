@@ -83,10 +83,9 @@ public class UpdatePasswordCommandHandler(
             cancellationToken
         );
 
-        var user =
-            passwordReset is null || passwordReset.Applied || passwordReset.Expires <= TimeProvider.GetUtcNow().UtcDateTime
-                ? null
-                : await _userManager.FindByIdAsync(passwordReset.UserId);
+        var isUnusable = passwordReset is null || passwordReset.Applied || passwordReset.Expires <= TimeProvider.GetUtcNow().UtcDateTime;
+
+        var user = isUnusable ? null : await _userManager.FindByIdAsync(passwordReset!.UserId);
 
         await PasswordStrength.EnsureValidAsync(_userManager, user ?? new IdentityUser(), command.NewPassword);
 
@@ -115,7 +114,10 @@ public class UpdatePasswordCommandHandler(
             var resetPasswordResult = await _userManager.ResetPasswordAsync(user, resetPasswordToken, command.NewPassword);
 
             if (!resetPasswordResult.Succeeded)
-                throw new InvalidDataException(string.Join(" ", resetPasswordResult.Errors.Select(e => e.Description)));
+            {
+                var errorDescriptions = resetPasswordResult.Errors.Select(e => e.Description);
+                throw new InvalidDataException(string.Join(" ", errorDescriptions));
+            }
 
             passwordReset!.Applied = true;
 
@@ -126,17 +128,16 @@ public class UpdatePasswordCommandHandler(
 
             var userDetails = await _userRepository.GetUserDtoAsync(user.Id, null, cancellationToken) ?? new UserDto();
 
+            var passwordChangeNotice = UserMessages.PasswordChange(
+                user,
+                userDetails,
+                registeredApp.AppName,
+                command.RequestContext,
+                TimeProvider.GetUtcNow().UtcDateTime
+            );
+
             await _createOutboxMessageCommandHandler.CreateItemAsync(
-                new CreateOutboxMessageCommand(
-                    UserMessages.PasswordChanged,
-                    UserMessages.PasswordChange(
-                        user,
-                        userDetails,
-                        registeredApp.AppName,
-                        command.RequestContext,
-                        TimeProvider.GetUtcNow().UtcDateTime
-                    )
-                ),
+                new CreateOutboxMessageCommand(UserMessages.PasswordChanged, passwordChangeNotice),
                 user.Id,
                 cancellationToken
             );

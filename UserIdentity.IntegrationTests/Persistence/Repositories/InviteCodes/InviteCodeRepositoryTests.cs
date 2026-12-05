@@ -35,7 +35,9 @@ public class InviteCodeRepositoryTests(TestingWebAppFactory testingWebAppFactory
         var result = await repository.GetAppliedEntityItemsForUserAsync(UserSettingHelper.UserId, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal([ownInvite.Id], result.Select(invite => invite.Id));
+        var inviteIds = result.Select(invite => invite.Id);
+
+        Assert.Equal([ownInvite.Id], inviteIds);
     }
 
     [Fact]
@@ -105,8 +107,10 @@ public class InviteCodeRepositoryTests(TestingWebAppFactory testingWebAppFactory
         var result = await repository.SearchEntityDtosByAppIdAsync(appId, "owner", false, 2, 2, TestContext.Current.CancellationToken);
 
         // Assert
+        var userEmails = result.Items.Select(invite => invite.UserEmail);
+
         Assert.Equal(5, result.TotalCount);
-        Assert.Equal(["owner5@example.test", "owner3@example.test"], result.Items.Select(invite => invite.UserEmail));
+        Assert.Equal(["owner5@example.test", "owner3@example.test"], userEmails);
     }
 
     [Fact]
@@ -130,7 +134,9 @@ public class InviteCodeRepositoryTests(TestingWebAppFactory testingWebAppFactory
         );
 
         // Assert
-        Assert.Equal(["First_Owner@Example.test"], result.Items.Select(invite => invite.UserEmail));
+        var userEmails = result.Items.Select(invite => invite.UserEmail);
+
+        Assert.Equal(["First_Owner@Example.test"], userEmails);
     }
 
     private InviteCodeEntity BuildInvite(string userEmail, string appName) =>

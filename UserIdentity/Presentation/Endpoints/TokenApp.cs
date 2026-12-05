@@ -12,8 +12,13 @@ internal static class TokenApp
         ApiRequest request,
         IGetItemQueryHandler<GetRegisteredAppQuery, RegisteredAppViewModel> getRegisteredAppHandler,
         CancellationToken cancellationToken
-    ) =>
-        (
-            await getRegisteredAppHandler.GetItemAsync(new GetRegisteredAppQuery { AppName = request.AuthorizedParty }, cancellationToken)
-        ).RegisteredApp;
+    )
+    {
+        var registeredAppViewModel = await getRegisteredAppHandler.GetItemAsync(
+            new GetRegisteredAppQuery { AppName = request.AuthorizedParty },
+            cancellationToken
+        );
+
+        return registeredAppViewModel.RegisteredApp;
+    }
 }

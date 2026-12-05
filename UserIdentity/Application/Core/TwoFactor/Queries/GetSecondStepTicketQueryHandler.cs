@@ -51,7 +51,9 @@ public class GetSecondStepTicketQueryHandler(
 
         var user = await _userManager.FindByIdAsync(loginTicket.UserId) ?? throw new InvalidDataException(ErrorMessages.Codes.NotAccepted);
 
-        if (await _userManager.IsLockedOutAsync(user))
+        var isLockedOut = await _userManager.IsLockedOutAsync(user);
+
+        if (isLockedOut)
             throw new InvalidCredentialException($"User {user.Id} is locked out");
 
         var failedSecondSteps = await _getAccountLimitQueryHandler.GetItemAsync(

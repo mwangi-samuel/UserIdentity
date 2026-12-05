@@ -19,7 +19,8 @@ public class RoleRepositoryTests
         var roles = await new RoleRepository(context).GetRoleDtosAsync("testapp:", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(["testapp:admin", "testapp:user"], roles.Select(role => role.Name));
+        var roleNames = roles.Select(role => role.Name);
+        Assert.Equal(["testapp:admin", "testapp:user"], roleNames);
     }
 
     [Fact]
@@ -34,7 +35,8 @@ public class RoleRepositoryTests
         var roles = await new RoleRepository(context).GetRoleDtosAsync(null, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(["global:admin", "otherapp:admin", "testapp:user"], roles.Select(role => role.Name));
+        var roleNames = roles.Select(role => role.Name);
+        Assert.Equal(["global:admin", "otherapp:admin", "testapp:user"], roleNames);
     }
 
     [Fact]
@@ -81,8 +83,10 @@ public class RoleRepositoryTests
         var roleScopes = await new RoleRepository(context).GetUserRoleScopesAsync("user-id", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(["testapp:owner", "testapp:user", "testapp:viewer"], roleScopes.Keys.Order());
-        Assert.Equal(["catalog-product:all", "useridentity-user:read"], roleScopes["testapp:owner"].Order());
+        var roleNames = roleScopes.Keys.Order();
+        var ownerScopes = roleScopes["testapp:owner"].Order();
+        Assert.Equal(["testapp:owner", "testapp:user", "testapp:viewer"], roleNames);
+        Assert.Equal(["catalog-product:all", "useridentity-user:read"], ownerScopes);
         Assert.Equal(["useridentity-user:read"], roleScopes["testapp:user"]);
         Assert.Empty(roleScopes["testapp:viewer"]);
     }

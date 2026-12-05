@@ -105,7 +105,8 @@ public class UserRepositoryTests
         );
 
         // Assert
-        Assert.Equal([oldUnconfirmed.Id], result.Select(e => e.Id));
+        var userIds = result.Select(e => e.Id);
+        Assert.Equal([oldUnconfirmed.Id], userIds);
     }
 
     [Fact]
@@ -153,7 +154,8 @@ public class UserRepositoryTests
         );
 
         // Assert
-        Assert.Equal([confirmingAppUser.Id], result.Select(e => e.Id));
+        var userIds = result.Select(e => e.Id);
+        Assert.Equal([confirmingAppUser.Id], userIds);
     }
 
     [Fact]

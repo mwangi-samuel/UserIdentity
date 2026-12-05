@@ -28,7 +28,8 @@ public class SignInSettingsEndpointsTests(TestingWebAppFactory testingWebAppFact
         var response = await HttpClient.SendValidAuthRequestAsync(HttpMethod.Get, BaseUri);
 
         // Assert
-        var settings = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync())?["signInSettings"];
+        var responseString = await response.ValidateRequestResponseAsync();
+        var settings = SerDeHelper.Deserialize<JObject>(responseString)?["signInSettings"];
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(TestDbHelper.GetRegisteredAppEntityByAppName(RegisteredApp.AppName).Id, settings?["appId"]?.Value<int>());
@@ -60,7 +61,8 @@ public class SignInSettingsEndpointsTests(TestingWebAppFactory testingWebAppFact
         var response = await HttpClient.SendValidAuthRequestAsync(HttpMethod.Get, BaseUri, appName: appName);
 
         // Assert
-        var settings = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync())?["signInSettings"];
+        var responseString = await response.ValidateRequestResponseAsync();
+        var settings = SerDeHelper.Deserialize<JObject>(responseString)?["signInSettings"];
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(TestDbHelper.GetRegisteredAppEntityByAppName(appName).Id, settings?["appId"]?.Value<int>());
@@ -93,7 +95,8 @@ public class SignInSettingsEndpointsTests(TestingWebAppFactory testingWebAppFact
         );
 
         // Assert
-        var settings = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync())?["signInSettings"];
+        var responseString = await response.ValidateRequestResponseAsync();
+        var settings = SerDeHelper.Deserialize<JObject>(responseString)?["signInSettings"];
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.NotEqual($"{version}", $"{settings?["version"]}");
@@ -115,14 +118,16 @@ public class SignInSettingsEndpointsTests(TestingWebAppFactory testingWebAppFact
         TestDbHelper.ConfigureIdentityUserAsGlobalAdmin();
 
         // Act
+        var version = await GetVersionAsync();
         var response = await HttpClient.SendValidAuthRequestAsync(
             HttpMethod.Put,
             BaseUri,
-            new { DefaultRole = "Admin", Version = await GetVersionAsync() }
+            new { DefaultRole = "Admin", Version = version }
         );
 
         // Assert
-        var jsonObject = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync());
+        var responseString = await response.ValidateRequestResponseAsync();
+        var jsonObject = SerDeHelper.Deserialize<JObject>(responseString);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(ErrorMessages.SignInSettings.AdminDefaultRole("Admin"), $"{jsonObject?["error"]?["message"]}");
@@ -138,16 +143,16 @@ public class SignInSettingsEndpointsTests(TestingWebAppFactory testingWebAppFact
         TestDbHelper.ConfigureIdentityUserAsGlobalAdmin();
 
         // Act
+        var version = await GetVersionAsync();
         var response = await HttpClient.SendValidAuthRequestAsync(
             HttpMethod.Put,
             BaseUri,
-            new { DefaultRole = defaultRole, Version = await GetVersionAsync() }
+            new { DefaultRole = defaultRole, Version = version }
         );
 
         // Assert
-        var errorList = SerDeHelper
-            .Deserialize<JObject>(await response.ValidateRequestResponseAsync())
-            ?["error"]?["errorList"]?.ToObject<List<ValidationError>>();
+        var responseString = await response.ValidateRequestResponseAsync();
+        var errorList = SerDeHelper.Deserialize<JObject>(responseString)?["error"]?["errorList"]?.ToObject<List<ValidationError>>();
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Contains(
@@ -171,6 +176,7 @@ public class SignInSettingsEndpointsTests(TestingWebAppFactory testingWebAppFact
         TestDbHelper.ConfigureIdentityUserAsGlobalAdmin();
 
         // Act
+        var version = await GetVersionAsync();
         var response = await HttpClient.SendValidAuthRequestAsync(
             HttpMethod.Put,
             BaseUri,
@@ -178,14 +184,13 @@ public class SignInSettingsEndpointsTests(TestingWebAppFactory testingWebAppFact
             {
                 RequireTwoFactor = requireTwoFactor,
                 RequireTwoFactorForAdmins = requireTwoFactorForAdmins,
-                Version = await GetVersionAsync(),
+                Version = version,
             }
         );
 
         // Assert
-        var errorList = SerDeHelper
-            .Deserialize<JObject>(await response.ValidateRequestResponseAsync())
-            ?["error"]?["errorList"]?.ToObject<List<ValidationError>>();
+        var responseString = await response.ValidateRequestResponseAsync();
+        var errorList = SerDeHelper.Deserialize<JObject>(responseString)?["error"]?["errorList"]?.ToObject<List<ValidationError>>();
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Contains(errorList ?? [], error => error.Message == ErrorMessages.SignInSettings.TwoFactorWithoutMethod);
@@ -225,7 +230,8 @@ public class SignInSettingsEndpointsTests(TestingWebAppFactory testingWebAppFact
         // Assert
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         var stored = await HttpClient.SendValidAuthRequestAsync(HttpMethod.Get, BaseUri);
-        var settings = SerDeHelper.Deserialize<JObject>(await stored.ValidateRequestResponseAsync())?["signInSettings"];
+        var storedString = await stored.ValidateRequestResponseAsync();
+        var settings = SerDeHelper.Deserialize<JObject>(storedString)?["signInSettings"];
         Assert.Equal("member", $"{settings?["defaultRole"]}");
     }
 
@@ -240,9 +246,8 @@ public class SignInSettingsEndpointsTests(TestingWebAppFactory testingWebAppFact
         var response = await HttpClient.SendValidAuthRequestAsync(HttpMethod.Put, BaseUri, new { RequireConfirmedAccount = false });
 
         // Assert
-        var errorList = SerDeHelper
-            .Deserialize<JObject>(await response.ValidateRequestResponseAsync())
-            ?["error"]?["errorList"]?.ToObject<List<ValidationError>>();
+        var responseString = await response.ValidateRequestResponseAsync();
+        var errorList = SerDeHelper.Deserialize<JObject>(responseString)?["error"]?["errorList"]?.ToObject<List<ValidationError>>();
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Contains(errorList ?? [], error => error.Field == "Version");
@@ -271,6 +276,8 @@ public class SignInSettingsEndpointsTests(TestingWebAppFactory testingWebAppFact
         TestDbHelper.SeedDatabase();
         TestDbHelper.ConfigureIdentityUserAsGlobalAdmin();
 
+        var version = await GetVersionAsync();
+
         await HttpClient.SendValidAuthRequestAsync(
             HttpMethod.Put,
             BaseUri,
@@ -278,7 +285,7 @@ public class SignInSettingsEndpointsTests(TestingWebAppFactory testingWebAppFact
             {
                 RequireConfirmedAccount = false,
                 DefaultRole = "member",
-                Version = await GetVersionAsync(),
+                Version = version,
             }
         );
 
@@ -296,20 +303,25 @@ public class SignInSettingsEndpointsTests(TestingWebAppFactory testingWebAppFact
         );
 
         // Assert
-        var jsonObject = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync());
+        var responseString = await response.ValidateRequestResponseAsync();
+        var jsonObject = SerDeHelper.Deserialize<JObject>(responseString);
         var userId = $"{jsonObject?["user"]?["id"]}";
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.Equal("Session", $"{jsonObject?["nextStep"]}");
         Assert.False(string.IsNullOrEmpty($"{jsonObject?["userToken"]?["accessToken"]?["token"]}"));
         Assert.NotNull(TestDbHelper.GetIdentityUserRole("testapp:member", userId));
-        Assert.Null(await NatsTestHelper.FindMessageAsync(NatsTestHelper.UserRegisteredSubject, userId, TimeSpan.FromSeconds(1)));
+
+        var welcomeMessage = await NatsTestHelper.FindMessageAsync(NatsTestHelper.UserRegisteredSubject, userId, TimeSpan.FromSeconds(1));
+
+        Assert.Null(welcomeMessage);
     }
 
     private async Task<Guid> GetVersionAsync()
     {
         var response = await HttpClient.SendValidAuthRequestAsync(HttpMethod.Get, BaseUri);
-        var settings = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync())?["signInSettings"];
+        var responseString = await response.ValidateRequestResponseAsync();
+        var settings = SerDeHelper.Deserialize<JObject>(responseString)?["signInSettings"];
 
         return settings?["version"]?.ToObject<Guid>() ?? Guid.Empty;
     }

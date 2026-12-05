@@ -346,7 +346,10 @@ public class InviteCodeEndpointsTests(TestingWebAppFactory testingWebAppFactory,
         var inviteCodes = jsonObject["inviteCodes"]?.ToObject<List<InviteCodeDto>>();
 
         Assert.NotNull(inviteCodes);
-        Assert.Equal(["third-list@example.com", "second-list@example.com"], inviteCodes.Select(i => i.UserEmail));
+
+        var userEmails = inviteCodes.Select(i => i.UserEmail);
+
+        Assert.Equal(["third-list@example.com", "second-list@example.com"], userEmails);
         Assert.Equal(OwnerRole, inviteCodes[0].Role);
         Assert.True(inviteCodes[1].Applied);
         Assert.NotNull(inviteCodes[0].CreatedAt);

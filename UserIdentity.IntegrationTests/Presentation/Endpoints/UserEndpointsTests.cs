@@ -77,9 +77,13 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
         var response = await HttpClient.SendValidAuthRequestAsync(HttpMethod.Get, _baseUri + "/" + UserSettingHelper.UserId);
 
         // Assert
-        var user = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync())?["user"] as JObject;
+        var responseString = await response.ValidateRequestResponseAsync();
+        var user = SerDeHelper.Deserialize<JObject>(responseString)?["user"] as JObject;
 
         Assert.NotNull(user);
+
+        var propertyNames = user.Properties().Select(property => property.Name).Order();
+
         Assert.Equal(
             [
                 "createdAt",
@@ -94,7 +98,7 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
                 "updatedBy",
                 "userName",
             ],
-            user.Properties().Select(property => property.Name).Order()
+            propertyNames
         );
         Assert.Equal(UserSettingHelper.UserId, $"{user["id"]}");
         Assert.Equal(UserSettingHelper.PhoneNumber, $"{user["phoneNumber"]}");
@@ -321,9 +325,14 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
 
         Assert.Equal(3, errorList?.Count);
 
-        Assert.True(errorList?.Any(x => x.Field == "FirstName" && x.Message == "The FirstName field is required.") ?? false);
-        Assert.True(errorList?.Any(x => x.Field == "UserName" && x.Message == "The UserName field is required.") ?? false);
-        Assert.True(errorList?.Any(x => x.Field == "UserPassword" && x.Message == "The UserPassword field is required.") ?? false);
+        var hasFirstNameError = errorList?.Any(x => x.Field == "FirstName" && x.Message == "The FirstName field is required.") ?? false;
+        var hasUserNameError = errorList?.Any(x => x.Field == "UserName" && x.Message == "The UserName field is required.") ?? false;
+        var hasUserPasswordError =
+            errorList?.Any(x => x.Field == "UserPassword" && x.Message == "The UserPassword field is required.") ?? false;
+
+        Assert.True(hasFirstNameError);
+        Assert.True(hasUserNameError);
+        Assert.True(hasUserPasswordError);
     }
 
     [Fact]
@@ -360,12 +369,13 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
 
         Assert.Equal(2, errorList?.Count);
 
-        Assert.True(
-            errorList?.Any(x => x.Field == "UserEmail" && x.Message == "Either PhoneNumber or UserEmail must be provided.") ?? false
-        );
-        Assert.True(
-            errorList?.Any(x => x.Field == "PhoneNumber" && x.Message == "Either PhoneNumber or UserEmail must be provided.") ?? false
-        );
+        var hasUserEmailError =
+            errorList?.Any(x => x.Field == "UserEmail" && x.Message == "Either PhoneNumber or UserEmail must be provided.") ?? false;
+        var hasPhoneNumberError =
+            errorList?.Any(x => x.Field == "PhoneNumber" && x.Message == "Either PhoneNumber or UserEmail must be provided.") ?? false;
+
+        Assert.True(hasUserEmailError);
+        Assert.True(hasPhoneNumberError);
     }
 
     [Fact]
@@ -550,9 +560,8 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
         Assert.Equal(HttpStatusCode.Created, secondResponse.StatusCode);
         Assert.Equal(2, TestDbHelper.CountIdentityUsers());
 
-        var secondUser = SerDeHelper
-            .Deserialize<JObject>(await secondResponse.ValidateRequestResponseAsync())
-            ?["user"]?.ToObject<UserDto>();
+        var secondResponseString = await secondResponse.ValidateRequestResponseAsync();
+        var secondUser = SerDeHelper.Deserialize<JObject>(secondResponseString)?["user"]?.ToObject<UserDto>();
 
         Assert.Null(secondUser?.Email);
     }
@@ -573,10 +582,14 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
         var response = await HttpClient.SendNoAuthRequestAsync(HttpMethod.Post, _baseUri + "/register", requestPayload);
 
         // Assert
-        var userId = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync())?["user"]?["id"]?.ToString();
+        var responseString = await response.ValidateRequestResponseAsync();
+        var userId = SerDeHelper.Deserialize<JObject>(responseString)?["user"]?["id"]?.ToString();
 
         Assert.NotNull(userId);
-        Assert.NotNull(await NatsTestHelper.FindMessageAsync(NatsTestHelper.UserRegisteredSubject, userId));
+
+        var message = await NatsTestHelper.FindMessageAsync(NatsTestHelper.UserRegisteredSubject, userId);
+
+        Assert.NotNull(message);
 
         await Eventually.HoldsAsync(() => TestDbHelper.CountOutboxMessages() == 0);
     }
@@ -666,7 +679,8 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
         var response = await HttpClient.SendNoAuthRequestAsync(HttpMethod.Post, _baseUri + "/register", requestPayload);
 
         // Assert
-        var jsonObject = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync());
+        var responseString = await response.ValidateRequestResponseAsync();
+        var jsonObject = SerDeHelper.Deserialize<JObject>(responseString);
         var userId = $"{jsonObject?["user"]?["id"]}";
         var ticket = $"{jsonObject?["ticket"]}";
 
@@ -686,7 +700,10 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
         Assert.NotNull(attempt);
         Assert.Equal(UserMessages.SignUpAttemptedAction, attempt.Action);
         Assert.NotNull(attempt.GetData<UserMessageData>()?.AttemptedAt);
-        Assert.Null(await NatsTestHelper.FindMessageAsync(NatsTestHelper.UserRegisteredSubject, userId, TimeSpan.FromSeconds(1)));
+
+        var welcomeMessage = await NatsTestHelper.FindMessageAsync(NatsTestHelper.UserRegisteredSubject, userId, TimeSpan.FromSeconds(1));
+
+        Assert.Null(welcomeMessage);
 
         StubHttpServer.AnswerVerify("Verified");
         StubHttpServer.AnswerRetry("Sent");
@@ -730,7 +747,11 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
         // Assert
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
         Assert.Equal(HttpStatusCode.Created, second.StatusCode);
-        Assert.Equal("ConfirmEmail", $"{SerDeHelper.Deserialize<JObject>(await second.ValidateRequestResponseAsync())?["nextStep"]}");
+
+        var secondString = await second.ValidateRequestResponseAsync();
+        var secondBody = SerDeHelper.Deserialize<JObject>(secondString);
+
+        Assert.Equal("ConfirmEmail", $"{secondBody?["nextStep"]}");
         Assert.Equal(1, TestDbHelper.CountAccountLimitEvents(UserSettingHelper.UserId, AccountLimitKind.SignUpAttemptNotice));
     }
 
@@ -755,14 +776,20 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
         );
 
         // Assert
-        var jsonObject = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync());
+        var responseString = await response.ValidateRequestResponseAsync();
+        var jsonObject = SerDeHelper.Deserialize<JObject>(responseString);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.Equal("ConfirmEmail", $"{jsonObject?["nextStep"]}");
         Assert.Equal(5, TestDbHelper.CountAccountLimitEvents(UserSettingHelper.UserId, AccountLimitKind.SignUpAttemptNotice));
-        Assert.Null(
-            await FindMessageSentToAsync(NatsTestHelper.SignUpAttemptedSubject, UserSettingHelper.UserEmail, TimeSpan.FromSeconds(1))
+
+        var attempt = await FindMessageSentToAsync(
+            NatsTestHelper.SignUpAttemptedSubject,
+            UserSettingHelper.UserEmail,
+            TimeSpan.FromSeconds(1)
         );
+
+        Assert.Null(attempt);
     }
 
     [Fact]
@@ -787,12 +814,16 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
         );
 
         // Assert
-        var jsonObject = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync());
+        var responseString = await response.ValidateRequestResponseAsync();
+        var jsonObject = SerDeHelper.Deserialize<JObject>(responseString);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.Equal("ConfirmEmail", $"{jsonObject?["nextStep"]}");
         Assert.Equal(0, TestDbHelper.CountAccountLimitEvents(otherAppUserId, AccountLimitKind.SignUpAttemptNotice));
-        Assert.Null(await FindMessageSentToAsync(NatsTestHelper.SignUpAttemptedSubject, otherAppUserEmail, TimeSpan.FromSeconds(1)));
+
+        var attempt = await FindMessageSentToAsync(NatsTestHelper.SignUpAttemptedSubject, otherAppUserEmail, TimeSpan.FromSeconds(1));
+
+        Assert.Null(attempt);
     }
 
     [Fact]
@@ -835,7 +866,10 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
 
         // Act
         foreach (var payload in payloads)
-            responses.Add(await HttpClient.SendNoAuthRequestAsync(HttpMethod.Post, _baseUri + "/register", payload, openAppName));
+        {
+            var payloadResponse = await HttpClient.SendNoAuthRequestAsync(HttpMethod.Post, _baseUri + "/register", payload, openAppName);
+            responses.Add(payloadResponse);
+        }
 
         // Assert
         foreach (var response in responses)
@@ -1123,7 +1157,8 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
         var reused = await HttpClient.SendNoAuthRequestAsync(HttpMethod.Post, _baseUri + "/confirm", confirmPayload);
 
         // Assert
-        var session = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync());
+        var responseString = await response.ValidateRequestResponseAsync();
+        var session = SerDeHelper.Deserialize<JObject>(responseString);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("Account confirmed", $"{session?["statusMessage"]}");
@@ -1243,7 +1278,8 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
             _baseUri + "/login",
             new { UserSettingHelper.UserName, Password = UserSettingHelper.UserPassword }
         );
-        var login = SerDeHelper.Deserialize<JObject>(await loginResponse.ValidateRequestResponseAsync());
+        var loginResponseString = await loginResponse.ValidateRequestResponseAsync();
+        var login = SerDeHelper.Deserialize<JObject>(loginResponseString);
         var loginTicket = Assert.Single(TestDbHelper.GetLoginTicketEntitiesWithNoTracking(UserSettingHelper.UserId));
 
         StubHttpServer.AnswerVerify("Verified");
@@ -1277,7 +1313,11 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
         Assert.Equal(UserMessages.LoginCodeAction, $"{check["action"]}");
         Assert.Equal(loginTicket.Id.ToString(), $"{check["correlationId"]}");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("Session", $"{SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync())?["nextStep"]}");
+
+        var responseString = await response.ValidateRequestResponseAsync();
+        var jsonObject = SerDeHelper.Deserialize<JObject>(responseString);
+
+        Assert.Equal("Session", $"{jsonObject?["nextStep"]}");
         Assert.True(TestDbHelper.GetIdentityUserWithNoTracking(UserSettingHelper.UserId)?.EmailConfirmed);
     }
 
@@ -1301,7 +1341,8 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
         );
 
         // Assert
-        var jsonObject = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync());
+        var responseString = await response.ValidateRequestResponseAsync();
+        var jsonObject = SerDeHelper.Deserialize<JObject>(responseString);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Equal("Provided credentials are invalid", $"{jsonObject?["error"]?["message"]}");
@@ -1336,14 +1377,12 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
 
         StubHttpServer.AnswerVerify("Verified");
 
+        var confirmStepString = await confirmStep.ValidateRequestResponseAsync();
+        var confirmStepBody = SerDeHelper.Deserialize<JObject>(confirmStepString);
         var session = await HttpClient.SendNoAuthRequestAsync(
             HttpMethod.Post,
             _baseUri + "/confirm",
-            new
-            {
-                Ticket = $"{SerDeHelper.Deserialize<JObject>(await confirmStep.ValidateRequestResponseAsync())?["ticket"]}",
-                Code = "123456",
-            }
+            new { Ticket = $"{confirmStepBody?["ticket"]}", Code = "123456" }
         );
 
         // Assert
@@ -1430,7 +1469,8 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
         );
 
         // Assert
-        var jsonObject = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync());
+        var responseString = await response.ValidateRequestResponseAsync();
+        var jsonObject = SerDeHelper.Deserialize<JObject>(responseString);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
 
@@ -1453,7 +1493,8 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
                 UserSettingHelper.UserPassword,
             }
         );
-        var registered = SerDeHelper.Deserialize<JObject>(await registerResponse.ValidateRequestResponseAsync());
+        var registerResponseString = await registerResponse.ValidateRequestResponseAsync();
+        var registered = SerDeHelper.Deserialize<JObject>(registerResponseString);
         var ticket = $"{registered?["ticket"]}";
 
         Assert.Equal(HttpStatusCode.Created, registerResponse.StatusCode);
@@ -1672,11 +1713,9 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
         var requestPayload = new { UserSettingHelper.UserName, Password = UserSettingHelper.UserPassword };
 
         // Act
-        var allowedResponses = new List<HttpResponseMessage>
-        {
-            await httpClient.SendNoAuthRequestAsync(HttpMethod.Post, _baseUri + "/login", requestPayload),
-            await httpClient.SendNoAuthRequestAsync(HttpMethod.Post, _baseUri + "/login", requestPayload),
-        };
+        var firstAllowedResponse = await httpClient.SendNoAuthRequestAsync(HttpMethod.Post, _baseUri + "/login", requestPayload);
+        var secondAllowedResponse = await httpClient.SendNoAuthRequestAsync(HttpMethod.Post, _baseUri + "/login", requestPayload);
+        var allowedResponses = new List<HttpResponseMessage> { firstAllowedResponse, secondAllowedResponse };
 
         var response = await httpClient.SendNoAuthRequestAsync(HttpMethod.Post, _baseUri + "/login", requestPayload);
 
@@ -1776,9 +1815,8 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
 
         Assert.Equal(HttpStatusCode.OK, firstResponse.StatusCode);
 
-        var userTokenVM = SerDeHelper
-            .Deserialize<JObject>(await firstResponse.ValidateRequestResponseAsync())
-            ?["userToken"]?.ToObject<UserTokenDto>();
+        var firstResponseString = await firstResponse.ValidateRequestResponseAsync();
+        var userTokenVM = SerDeHelper.Deserialize<JObject>(firstResponseString)?["userToken"]?.ToObject<UserTokenDto>();
 
         Assert.NotNull(userTokenVM?.RefreshToken);
 
@@ -1881,7 +1919,9 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
 
         Assert.Equal(1, errorList?.Count);
 
-        Assert.True(errorList?.Any(x => x.Field == "UserName" && x.Message == "The UserName field is required.") ?? false);
+        var hasUserNameError = errorList?.Any(x => x.Field == "UserName" && x.Message == "The UserName field is required.") ?? false;
+
+        Assert.True(hasUserNameError);
     }
 
     [Fact]
@@ -1935,21 +1975,21 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
         TestDbHelper.SeedDatabase();
 
         // Act
-        var responses = await Task.WhenAll(
-            Enumerable
-                .Range(0, 5)
-                .Select(_ =>
-                    HttpClient.SendNoAuthRequestAsync(HttpMethod.Post, _baseUri + "/reset-password", new { UserSettingHelper.UserName })
-                )
-        );
+        var resetRequests = Enumerable
+            .Range(0, 5)
+            .Select(_ =>
+                HttpClient.SendNoAuthRequestAsync(HttpMethod.Post, _baseUri + "/reset-password", new { UserSettingHelper.UserName })
+            );
+        var responses = await Task.WhenAll(resetRequests);
 
         // Assert
         Assert.All(responses, response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
         Assert.Equal(1, TestDbHelper.CountPasswordResetEntities(UserSettingHelper.UserId));
 
         var passwordReset = TestDbHelper.GetPasswordResetEntityWithNoTracking(UserSettingHelper.UserId)!;
+        var message = await NatsTestHelper.FindMessageAsync(NatsTestHelper.PasswordResetRequestedSubject, passwordReset.Id.ToString());
 
-        Assert.NotNull(await NatsTestHelper.FindMessageAsync(NatsTestHelper.PasswordResetRequestedSubject, passwordReset.Id.ToString()));
+        Assert.NotNull(message);
     }
 
     [Fact]
@@ -2041,7 +2081,8 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
         );
 
         // Assert
-        var jsonObject = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync());
+        var responseString = await response.ValidateRequestResponseAsync();
+        var jsonObject = SerDeHelper.Deserialize<JObject>(responseString);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.NotNull(jsonObject);
@@ -2192,9 +2233,15 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
 
         Assert.Equal(3, errorList?.Count);
 
-        Assert.True(errorList?.Any(x => x.Field == "NewPassword" && x.Message == "The NewPassword field is required.") ?? false);
-        Assert.True(errorList?.Any(x => x.Field == "ResetRequestId" && x.Message == "The ResetRequestId field is required.") ?? false);
-        Assert.True(errorList?.Any(x => x.Field == "Code" && x.Message == "The Code field is required.") ?? false);
+        var hasNewPasswordError =
+            errorList?.Any(x => x.Field == "NewPassword" && x.Message == "The NewPassword field is required.") ?? false;
+        var hasResetRequestIdError =
+            errorList?.Any(x => x.Field == "ResetRequestId" && x.Message == "The ResetRequestId field is required.") ?? false;
+        var hasCodeError = errorList?.Any(x => x.Field == "Code" && x.Message == "The Code field is required.") ?? false;
+
+        Assert.True(hasNewPasswordError);
+        Assert.True(hasResetRequestIdError);
+        Assert.True(hasCodeError);
     }
 
     [Fact]
@@ -2363,9 +2410,8 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
             new { UserSettingHelper.UserName }
         );
 
-        var resetRequestId = SerDeHelper
-            .Deserialize<JObject>(await resetResponse.ValidateRequestResponseAsync())
-            ?["resetPasswordDetails"]?["resetRequestId"]?.ToString();
+        var resetResponseString = await resetResponse.ValidateRequestResponseAsync();
+        var resetRequestId = SerDeHelper.Deserialize<JObject>(resetResponseString)?["resetPasswordDetails"]?["resetRequestId"]?.ToString();
 
         Assert.NotNull(resetRequestId);
 
@@ -2374,7 +2420,8 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
 
     private static async Task AssertCodeErrorAsync(HttpResponseMessage response, string message)
     {
-        var jsonObject = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync());
+        var responseString = await response.ValidateRequestResponseAsync();
+        var jsonObject = SerDeHelper.Deserialize<JObject>(responseString);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(message, $"{jsonObject?["error"]?["message"]}");
@@ -2382,7 +2429,8 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
 
     private static async Task AssertCodeResendRequestedAsync(HttpResponseMessage response)
     {
-        var jsonObject = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync());
+        var responseString = await response.ValidateRequestResponseAsync();
+        var jsonObject = SerDeHelper.Deserialize<JObject>(responseString);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("Request Successful", $"{jsonObject?["requestStatus"]}");
@@ -2396,11 +2444,13 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
             CommandEventData eventData,
             InterceptionResult<int> result,
             CancellationToken cancellationToken = default
-        ) =>
-            command.CommandText.StartsWith("DELETE", StringComparison.OrdinalIgnoreCase)
-            && command.CommandText.Contains("refresh_tokens", StringComparison.Ordinal)
-                ? throw new InvalidOperationException("Failed part way")
-                : ValueTask.FromResult(result);
+        )
+        {
+            var isDelete = command.CommandText.StartsWith("DELETE", StringComparison.OrdinalIgnoreCase);
+            var touchesSessions = command.CommandText.Contains("refresh_tokens", StringComparison.Ordinal);
+
+            return isDelete && touchesSessions ? throw new InvalidOperationException("Failed part way") : ValueTask.FromResult(result);
+        }
     }
 
     public static TheoryData<string, string> OverLongFields =>
@@ -2440,7 +2490,9 @@ public class UserEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
 
         var errorList = jsonObject["error"]?["errorList"]?.ToObject<List<ValidationError>>();
 
-        Assert.True(errorList?.Any(x => x.Field == field) ?? false);
+        var hasFieldError = errorList?.Any(x => x.Field == field) ?? false;
+
+        Assert.True(hasFieldError);
         Assert.Equal(0, TestDbHelper.CountIdentityUsers());
         Assert.Equal(0, TestDbHelper.CountOutboxMessages());
     }

@@ -32,8 +32,10 @@ public class ProgramTests(TestingWebAppFactory testingWebAppFactory, ITestOutput
         var response = await HttpClient.GetAsync("/health", TestContext.Current.CancellationToken);
 
         // Assert
+        var responseString = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("Healthy", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("Healthy", responseString);
     }
 
     [Fact]
@@ -62,7 +64,9 @@ public class ProgramTests(TestingWebAppFactory testingWebAppFactory, ITestOutput
         var entityNames = await context.AppEntity.Select(entity => entity.EntityName).ToListAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Superset(new HashSet<string> { "user", "role", "invite-code", "wait-list", "sign-in-settings" }, entityNames.ToHashSet());
+        var storedEntityNames = entityNames.ToHashSet();
+
+        Assert.Superset(new HashSet<string> { "user", "role", "invite-code", "wait-list", "sign-in-settings" }, storedEntityNames);
     }
 
     [Fact]
@@ -112,7 +116,8 @@ public class ProgramTests(TestingWebAppFactory testingWebAppFactory, ITestOutput
         );
 
         // Assert
-        var jsonObject = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync());
+        var responseString = await response.ValidateRequestResponseAsync();
+        var jsonObject = SerDeHelper.Deserialize<JObject>(responseString);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
@@ -139,10 +144,13 @@ public class ProgramTests(TestingWebAppFactory testingWebAppFactory, ITestOutput
             .RegisteredApp.AsNoTracking()
             .SingleAsync(app => app.AppName == BootstrapAppName, TestContext.Current.CancellationToken);
 
-        Assert.Null(bootstrapApp.AppSecretKey);
-        Assert.False(
-            await context.AppSignInSettings.AnyAsync(settings => settings.AppId == bootstrapApp.Id, TestContext.Current.CancellationToken)
+        var hasSignInSettings = await context.AppSignInSettings.AnyAsync(
+            settings => settings.AppId == bootstrapApp.Id,
+            TestContext.Current.CancellationToken
         );
+
+        Assert.Null(bootstrapApp.AppSecretKey);
+        Assert.False(hasSignInSettings);
     }
 
     [Fact]
@@ -160,11 +168,12 @@ public class ProgramTests(TestingWebAppFactory testingWebAppFactory, ITestOutput
 
         // Assert
         Assert.Equal(userCount, TestDbHelper.CountIdentityUsers());
-        Assert.False(
-            await ServiceProvider
-                .GetRequiredService<AppDbContext>()
-                .Users.AnyAsync(user => user.UserName == BootstrapUserName, TestContext.Current.CancellationToken)
-        );
+
+        var bootstrapUserExists = await ServiceProvider
+            .GetRequiredService<AppDbContext>()
+            .Users.AnyAsync(user => user.UserName == BootstrapUserName, TestContext.Current.CancellationToken);
+
+        Assert.False(bootstrapUserExists);
     }
 
     private WebApplicationFactory<Program> CreateBootstrapFactory() =>
