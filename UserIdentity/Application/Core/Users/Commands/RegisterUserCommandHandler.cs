@@ -199,17 +199,14 @@ public class RegisterUserCommandHandler(
             if (!hasInviteCode)
                 throw new InvalidDataException(ErrorMessages.Users.InviteCodeRequired);
 
+            // A missing, wrong or used code gets the same answer, so sign-up never says whether an email has an invite
             inviteCodeEntity = await _inviteCodeRepository.GetEntityByAlternateIdAsync(
                 new() { AppId = registeredApp.Id, UserEmail = userEmail },
-                QueryCondition.MayOrMayNotExist,
+                QueryCondition.MustExist.OrThrow(() => new InvalidDataException(ErrorMessages.Users.InviteCodeRequired)),
                 cancellationToken
             );
 
-            // A missing, wrong or used code gets the same answer, so sign-up never says whether an email has an invite
-            if (inviteCodeEntity is null)
-                throw new InvalidDataException(ErrorMessages.Users.InviteCodeRequired);
-
-            var matchesInviteCode = string.Equals(input.InviteCode, inviteCodeEntity.InviteCode, StringComparison.OrdinalIgnoreCase);
+            var matchesInviteCode = string.Equals(input.InviteCode, inviteCodeEntity!.InviteCode, StringComparison.OrdinalIgnoreCase);
 
             if (inviteCodeEntity.Applied || !matchesInviteCode)
                 throw new InvalidDataException(ErrorMessages.Users.InviteCodeRequired);
