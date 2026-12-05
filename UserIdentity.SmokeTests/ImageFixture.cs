@@ -1,5 +1,7 @@
 ﻿using System.Diagnostics;
 using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json.Nodes;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Configurations;
@@ -161,10 +163,39 @@ public sealed class ImageFixture : IAsyncLifetime
         var roles = await ServiceClient.ReadAsync(rolesResponse, HttpStatusCode.OK, cancellationToken);
         var role = roles["roles"]!.AsArray().Single(candidate => $"{candidate!["name"]}" == roleName);
         var roleId = $"{role!["id"]}";
+        var ticket = await CreateStepUpTicketAsync(BootstrapAdminUserName, cancellationToken);
 
-        var grantResponse = await client.PostAsync("/api/v1/role/user", new { userId, roleId }, cancellationToken);
+        var grantResponse = await client.PostAsync(
+            "/api/v1/role/user",
+            new
+            {
+                userId,
+                roleId,
+                ticket,
+            },
+            cancellationToken
+        );
 
         await ServiceClient.ReadAsync(grantResponse, HttpStatusCode.Created, cancellationToken);
+    }
+
+    public async Task<string> CreateStepUpTicketAsync(string userName, CancellationToken cancellationToken)
+    {
+        var ticket = Guid.NewGuid().ToString("N");
+        var ticketBytes = Encoding.UTF8.GetBytes(ticket);
+        var ticketHash = Convert.ToBase64String(SHA256.HashData(ticketBytes));
+
+        await RunSqlAsync(
+            $"""
+            INSERT INTO step_ups (id, user_id, app_id, ticket, expires, created_by, created_at, is_deleted)
+            SELECT gen_random_uuid(), u.id, a.id, '{ticketHash}', now() + interval '5 minutes', u.id, now(), false
+            FROM users AS u, registered_apps AS a
+            WHERE u.normalized_user_name = upper('{userName}') AND a.app_name = '{ServiceClient.AppName}';
+            """,
+            cancellationToken
+        );
+
+        return ticket;
     }
 
     public Task<string> RunSqlAsync(string sql, CancellationToken cancellationToken) =>

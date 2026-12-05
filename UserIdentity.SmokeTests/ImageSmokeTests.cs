@@ -207,7 +207,7 @@ public class ImageSmokeTests(ImageFixture fixture) : IClassFixture<ImageFixture>
         // Arrange
         using var client = new ServiceClient(_fixture.ServiceUrl);
         var member = await client.RegisterAsync(_cancellationToken);
-        await SignInWithRoleAsync(client, $"{ServiceClient.AppName}:admin");
+        var appAdmin = await SignInWithRoleAsync(client, $"{ServiceClient.AppName}:admin");
 
         var roleName = $"{ServiceClient.AppName}:{Guid.NewGuid():N}";
         var inviteEmail = $"{Guid.NewGuid():N}@example.com";
@@ -228,7 +228,17 @@ public class ImageSmokeTests(ImageFixture fixture) : IClassFixture<ImageFixture>
             }
         );
 
-        var memberRoles = await ReadCreatedAsync(client, "/api/v1/role/user", new { userId = member.Id, roleId });
+        var ticket = await _fixture.CreateStepUpTicketAsync(appAdmin.UserName, _cancellationToken);
+        var memberRoles = await ReadCreatedAsync(
+            client,
+            "/api/v1/role/user",
+            new
+            {
+                userId = member.Id,
+                roleId,
+                ticket,
+            }
+        );
         var roles = await ReadOkAsync(client, "/api/v1/role");
         var claims = await ReadOkAsync(client, $"/api/v1/role/claim/{roleId}");
 
@@ -388,7 +398,7 @@ public class ImageSmokeTests(ImageFixture fixture) : IClassFixture<ImageFixture>
         Assert.False(string.IsNullOrEmpty($"{body["userToken"]!["accessToken"]!["token"]}"));
     }
 
-    private async Task SignInWithRoleAsync(ServiceClient client, string roleName)
+    private async Task<SmokeUser> SignInWithRoleAsync(ServiceClient client, string roleName)
     {
         var user = await CreateConfirmedUserAsync(client);
 
@@ -397,6 +407,8 @@ public class ImageSmokeTests(ImageFixture fixture) : IClassFixture<ImageFixture>
         var session = await client.LogInAsync(user.UserName, ServiceClient.Password, _cancellationToken);
 
         client.SignIn(session!.AccessToken);
+
+        return user;
     }
 
     private async Task<JsonNode> ReadOkAsync(ServiceClient client, string path)

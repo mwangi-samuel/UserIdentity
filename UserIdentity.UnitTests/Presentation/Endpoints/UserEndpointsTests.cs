@@ -434,6 +434,7 @@ public class UserEndpointsTests
         Assert.Equal("target-id", command.UserId);
         Assert.Same(_registeredApp, command.RegisteredApp);
         Assert.Equal(new UserChanger(TestStringHelper.UserId, false), command.Changer);
+        Assert.Equal(_registeredApp.Id, command.ChangerAppId);
         Assert.Equal(RequestContext.Create("203.0.113.7", "Test Browser"), command.RequestContext);
         A.CallTo(() =>
                 _getRegisteredAppHandler.GetItemAsync(
@@ -441,7 +442,7 @@ public class UserEndpointsTests
                     A<CancellationToken>._
                 )
             )
-            .MustHaveHappenedOnceExactly();
+            .MustHaveHappenedTwiceExactly();
     }
 
     [Fact]

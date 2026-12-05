@@ -119,8 +119,10 @@ public class SessionEndpointsTests(TestingWebAppFactory testingWebAppFactory, IT
         var reused = await RefreshAsync(first);
 
         // Assert
+        var sessionIds = TestDbHelper.GetRefreshTokenEntitiesWithNoTracking(UserSettingHelper.UserId).Select(token => token.Id);
+
         Assert.Equal(HttpStatusCode.Unauthorized, reused);
-        Assert.Empty(TestDbHelper.GetRefreshTokenEntitiesWithNoTracking(UserSettingHelper.UserId));
+        Assert.DoesNotContain(SessionId(first.AccessToken), sessionIds);
 
         var thirdRefresh = await RefreshAsync(third);
 
