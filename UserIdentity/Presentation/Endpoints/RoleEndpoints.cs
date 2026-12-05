@@ -2,6 +2,8 @@
 using Microsoft.AspNetCore.Mvc;
 using PolyzenKit.Application.Core;
 using PolyzenKit.Application.Core.Interfaces;
+using PolyzenKit.Application.Core.RegisteredApps.Queries;
+using PolyzenKit.Application.Core.RegisteredApps.ViewModels;
 using PolyzenKit.Common.Utilities;
 using PolyzenKit.Presentation.Endpoints;
 using UserIdentity.Application.Core.Roles.Commands;
@@ -140,11 +142,13 @@ public static class RoleEndpoints
     internal static async Task<JsonHttpResult<UserRolesViewModel>> CreateUserRoleAsync(
         CreateUserRoleCommand command,
         ApiRequest request,
+        IGetItemQueryHandler<GetRegisteredAppQuery, RegisteredAppViewModel> getRegisteredAppHandler,
         ICreateItemCommandHandler<CreateUserRoleCommand, UserRolesViewModel> handler,
         CancellationToken cancellationToken
     )
     {
         command.AppName = AdminApp.GetName(request);
+        command.ChangerAppId = (await TokenApp.GetAsync(request, getRegisteredAppHandler, cancellationToken)).Id;
 
         var vm = await handler.CreateItemAsync(command, request.LoggedInUserId, cancellationToken);
 

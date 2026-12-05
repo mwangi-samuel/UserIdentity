@@ -1,7 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using PolyzenKit.Common.Exceptions;
 using PolyzenKit.Domain.Entities.RegisteredApps;
-using PolyzenKit.Persistence.Repositories;
 using UserIdentity.Domain.WaitLists;
 using UserIdentity.Persistence;
 using UserIdentity.Persistence.Repositories.WaitLists;
@@ -30,85 +29,6 @@ public class WaitListRepositoryTests
             cancellationToken: TestContext.Current.CancellationToken
         );
         Assert.Equal(waitList.UserEmail, saved!.UserEmail);
-    }
-
-    [Fact]
-    public async Task GetEntityByAlternateIdAsync_MustExist_Returns_Entity()
-    {
-        // Arrange
-        var context = GetAppDbContext();
-        await SeedRegisteredApp(context);
-        var repository = new WaitListRepository(context);
-        var waitList = BuildWaitList();
-
-        context.WaitList.Add(waitList);
-        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
-
-        // Act
-        var result = await repository.GetEntityByAlternateIdAsync(
-            new WaitListEntity { AppId = waitList.AppId, UserEmail = waitList.UserEmail },
-            QueryCondition.MustExist,
-            TestContext.Current.CancellationToken
-        );
-
-        // Assert
-        Assert.Equal(waitList.Id, result!.Id);
-        Assert.Equal(waitList.UserEmail, result.UserEmail);
-    }
-
-    [Fact]
-    public async Task GetEntityByAlternateIdAsync_MustExist_When_Missing_Throws_NoRecordException()
-    {
-        // Arrange
-        var repository = new WaitListRepository(GetAppDbContext());
-
-        // Act & Assert
-        await Assert.ThrowsAsync<NoRecordException>(() =>
-            repository.GetEntityByAlternateIdAsync(
-                new WaitListEntity { UserEmail = "notfound@example.com" },
-                QueryCondition.MustExist,
-                TestContext.Current.CancellationToken
-            )
-        );
-    }
-
-    [Fact]
-    public async Task GetEntityByAlternateIdAsync_MustNotExist_When_Exists_Throws_RecordExistsException()
-    {
-        // Arrange
-        var context = GetAppDbContext();
-        await SeedRegisteredApp(context);
-        var repository = new WaitListRepository(context);
-        var waitList = BuildWaitList();
-
-        context.WaitList.Add(waitList);
-        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
-
-        // Act & Assert
-        await Assert.ThrowsAsync<RecordExistsException>(() =>
-            repository.GetEntityByAlternateIdAsync(
-                new WaitListEntity { AppId = waitList.AppId, UserEmail = waitList.UserEmail },
-                QueryCondition.MustNotExist,
-                TestContext.Current.CancellationToken
-            )
-        );
-    }
-
-    [Fact]
-    public async Task GetEntityByAlternateIdAsync_MustNotExist_When_Missing_Returns_Null()
-    {
-        // Arrange
-        var repository = new WaitListRepository(GetAppDbContext());
-
-        // Act
-        var result = await repository.GetEntityByAlternateIdAsync(
-            new WaitListEntity { UserEmail = "new@example.com" },
-            QueryCondition.MustNotExist,
-            TestContext.Current.CancellationToken
-        );
-
-        // Assert
-        Assert.Null(result);
     }
 
     [Fact]

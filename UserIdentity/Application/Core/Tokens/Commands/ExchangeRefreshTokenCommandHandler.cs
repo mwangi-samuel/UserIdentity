@@ -70,6 +70,7 @@ public class ExchangeRefreshTokenCommandHandler(
 
         var tokenUserId = _jwtTokenHandler.ResolveTokenValue<string?>(tokenValidationResult, JwtRegisteredClaimNames.Sub);
         var azp = _jwtTokenHandler.ResolveTokenValue<string?>(tokenValidationResult, JwtRegisteredClaimNames.Azp);
+        var sessionId = _jwtTokenHandler.ResolveTokenValue<string?>(tokenValidationResult, JwtRegisteredClaimNames.Sid);
 
         if (tokenUserId == null || azp == null)
             throw new SecurityTokenException("Invalid access token provided");
@@ -80,11 +81,12 @@ public class ExchangeRefreshTokenCommandHandler(
 
         if (existing is null)
         {
-            // A replaced refresh token is being reused - end its session
-            var reusedEntity = await Repository.GetEntityByPreviousTokenAsync(tokenUserId, requestRefreshTokenHash, cancellationToken);
+            var reusedSession = Guid.TryParse(sessionId, out var reusedSessionId)
+                ? await Repository.GetEntityAsync(tokenUserId, reusedSessionId, cancellationToken)
+                : null;
 
-            if (reusedEntity is not null)
-                await RemoveRefreshTokenAsync(reusedEntity, cancellationToken);
+            if (reusedSession is not null)
+                await RemoveRefreshTokenAsync(reusedSession, cancellationToken);
 
             throw new SecurityTokenException("Invalid refresh token provided");
         }
@@ -130,10 +132,14 @@ public class ExchangeRefreshTokenCommandHandler(
         );
 
         var updateRefreshToken = _tokenFactory.GenerateToken();
+        var now = TimeProvider.GetUtcNow().UtcDateTime;
 
-        existingEntity.PreviousToken = existingEntity.Token;
         existingEntity.Token = _tokenFactory.HashToken(updateRefreshToken);
-        existingEntity.Expires = TimeProvider.GetUtcNow().UtcDateTime.AddSeconds(_refreshTokenSettings.ValidForSeconds);
+        existingEntity.Expires = new[]
+        {
+            now.AddSeconds(_refreshTokenSettings.ValidForSeconds),
+            (existingEntity.CreatedAt ?? now).AddSeconds(_refreshTokenSettings.SessionLifetimeSeconds),
+        }.Min();
         existingEntity.IpAddress = command.RequestContext.IpAddress;
         existingEntity.Device = command.RequestContext.Device;
         existingEntity.Version = Guid.NewGuid();

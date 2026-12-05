@@ -373,6 +373,27 @@ public sealed class TestDbHelper(
     public List<StepUpEntity> GetStepUpEntitiesWithNoTracking(string userId) =>
         [.. _appDbContext.StepUp.AsNoTracking().Where(x => x.UserId == userId)];
 
+    public string CreateStepUpTicket(string userId, string appName = "TestApp")
+    {
+        var ticket = _tokenFactory.GenerateToken();
+
+        _appDbContext.StepUp.Add(
+            new StepUpEntity
+            {
+                Id = Guid.CreateVersion7(),
+                UserId = userId,
+                AppId = GetRegisteredAppEntityByAppName(appName).Id,
+                Ticket = _tokenFactory.HashToken(ticket),
+                Expires = DateTime.UtcNow.AddMinutes(5),
+                CreatedBy = userId,
+                CreatedAt = DateTime.UtcNow,
+            }
+        );
+        _appDbContext.SaveChanges();
+
+        return ticket;
+    }
+
     public void ExpireStepUpEntities(string userId)
     {
         foreach (var stepUp in _appDbContext.StepUp.Where(x => x.UserId == userId))

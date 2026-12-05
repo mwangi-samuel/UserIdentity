@@ -38,7 +38,8 @@ public class SignInUserCommandHandler(
     IGetItemQueryHandler<GetAccountLimitQuery, AccountLimitViewModel> getAccountLimitQueryHandler,
     ICreateItemCommandHandler<SendLoginCodeCommand, LoginCodeViewModel> sendLoginCodeCommandHandler,
     ICreateItemCommandHandler<StartSessionCommand, UserTokenViewModel> startSessionCommandHandler,
-    ICreateItemCommandHandler<CreateLoginTicketCommand, LoginTicketViewModel> createLoginTicketCommandHandler
+    ICreateItemCommandHandler<CreateLoginTicketCommand, LoginTicketViewModel> createLoginTicketCommandHandler,
+    TimeProvider timeProvider
 ) : ICreateItemCommandHandler<SignInUserCommand, AuthUserViewModel>
 {
     private readonly RoleSettings _roleSettings = roleSettingsOptions.Value;
@@ -54,6 +55,7 @@ public class SignInUserCommandHandler(
         startSessionCommandHandler;
     private readonly ICreateItemCommandHandler<CreateLoginTicketCommand, LoginTicketViewModel> _createLoginTicketCommandHandler =
         createLoginTicketCommandHandler;
+    private readonly TimeProvider _timeProvider = timeProvider;
 
     public async Task<AuthUserViewModel> CreateItemAsync(
         SignInUserCommand command,
@@ -69,6 +71,9 @@ public class SignInUserCommandHandler(
             user.EmailConfirmed = true;
             IdentityResults.EnsureSucceeded(await _userManager.UpdateAsync(user));
         }
+
+        if (command.EmailProven)
+            await _userRepository.ActivateAsync(user.Id, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
 
         var userDto =
             await _userRepository.GetUserDtoAsync(user.Id, registeredApp.AppName, cancellationToken)
@@ -110,6 +115,7 @@ public class SignInUserCommandHandler(
         var user = command.User;
 
         IdentityResults.EnsureSucceeded(await _userManager.ResetAccessFailedCountAsync(user));
+        await _userRepository.ActivateAsync(user.Id, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
 
         var session = await _startSessionCommandHandler.CreateItemAsync(
             new StartSessionCommand(user.Id, user.UserName!, command.RegisteredApp, command.RequestContext),

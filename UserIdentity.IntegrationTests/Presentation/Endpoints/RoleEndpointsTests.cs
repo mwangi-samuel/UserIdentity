@@ -883,7 +883,12 @@ public class RoleEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
 
         var role = TestDbHelper.CreateIdentityRole(additionalRolename);
 
-        var requestPayload = new { UserSettingHelper.UserId, RoleId = role.Id };
+        var requestPayload = new
+        {
+            UserSettingHelper.UserId,
+            RoleId = role.Id,
+            Ticket = TestDbHelper.CreateStepUpTicket(UserSettingHelper.UserId),
+        };
 
         // Act
         var response = await HttpClient.SendValidAuthRequestAsync(HttpMethod.Post, _baseUri + "/user", requestPayload);
@@ -922,7 +927,12 @@ public class RoleEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
         var role = TestDbHelper.CreateIdentityRole(additionalRolename);
         TestDbHelper.CreateIdentityUserRole(additionalRolename, UserSettingHelper.UserId);
 
-        var requestPayload = new { UserSettingHelper.UserId, RoleId = role.Id };
+        var requestPayload = new
+        {
+            UserSettingHelper.UserId,
+            RoleId = role.Id,
+            Ticket = TestDbHelper.CreateStepUpTicket(UserSettingHelper.UserId),
+        };
 
         // Act
         var response = await HttpClient.SendValidAuthRequestAsync(HttpMethod.Post, _baseUri + "/user", requestPayload);
@@ -941,6 +951,59 @@ public class RoleEndpointsTests(TestingWebAppFactory testingWebAppFactory, ITest
         Assert.Equal($"A record identified with - {requestPayload.RoleId} - exists", $"{jsonObject["error"]?["message"]}");
 
         AssertErrorTimestamp(jsonObject);
+    }
+
+    [Fact]
+    public async Task An_App_Admin_Cant_Give_An_Admin_Role()
+    {
+        // Arrange
+        TestDbHelper.SeedDatabase();
+        var adminRole = TestDbHelper.CreateIdentityRole(TestDbHelper.AdminRoles.First());
+        TestDbHelper.ConfigureIdentityUserAsAdmin();
+
+        var targetUserId = TestDbHelper.CreateUserOfApp(RegisteredApp.AppName);
+
+        // Act
+        var response = await HttpClient.SendValidAuthRequestAsync(
+            HttpMethod.Post,
+            _baseUri + "/user",
+            new
+            {
+                UserId = targetUserId,
+                RoleId = adminRole.Id,
+                Ticket = TestDbHelper.CreateStepUpTicket(UserSettingHelper.UserId),
+            }
+        );
+
+        // Assert
+        var jsonObject = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync());
+
+        Assert.Equal(HttpStatusCode.NotAcceptable, response.StatusCode);
+        Assert.Equal(ErrorMessages.Roles.AdminRoleNotManaged, $"{jsonObject?["error"]?["message"]}");
+    }
+
+    [Fact]
+    public async Task Create_User_Role_Without_A_Step_Up_Ticket_Is_Refused()
+    {
+        // Arrange
+        TestDbHelper.SeedDatabase();
+        TestDbHelper.CreateIdentityRole(TestDbHelper.AdminRoles.First());
+        TestDbHelper.ConfigureIdentityUserAsAdmin();
+
+        var role = TestDbHelper.CreateIdentityRole("testapp:additionalrole");
+
+        // Act
+        var response = await HttpClient.SendValidAuthRequestAsync(
+            HttpMethod.Post,
+            _baseUri + "/user",
+            new { UserSettingHelper.UserId, RoleId = role.Id }
+        );
+
+        // Assert
+        var jsonObject = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync());
+
+        Assert.Equal(HttpStatusCode.NotAcceptable, response.StatusCode);
+        Assert.Equal(ErrorMessages.TwoFactor.ConfirmFirst, $"{jsonObject?["error"]?["message"]}");
     }
 
     [Fact]

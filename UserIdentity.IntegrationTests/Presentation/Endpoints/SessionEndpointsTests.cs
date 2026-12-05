@@ -95,6 +95,25 @@ public class SessionEndpointsTests(TestingWebAppFactory testingWebAppFactory, IT
     }
 
     [Fact]
+    public async Task Reusing_A_Refresh_Token_Two_Refreshes_Old_Ends_The_Session()
+    {
+        // Arrange
+        TestDbHelper.SeedDatabase();
+
+        var first = await SignInAsync();
+        var second = await RefreshForTokensAsync(first);
+        var third = await RefreshForTokensAsync(second);
+
+        // Act
+        var reused = await RefreshAsync(first);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Unauthorized, reused);
+        Assert.Empty(TestDbHelper.GetRefreshTokenEntitiesWithNoTracking(UserSettingHelper.UserId));
+        Assert.Equal(HttpStatusCode.Unauthorized, await RefreshAsync(third));
+    }
+
+    [Fact]
     public async Task A_User_Cant_List_Another_Users_Sessions()
     {
         // Arrange
@@ -131,6 +150,20 @@ public class SessionEndpointsTests(TestingWebAppFactory testingWebAppFactory, IT
         Assert.NotEmpty(refreshToken);
 
         return (accessToken, refreshToken);
+    }
+
+    private async Task<(string AccessToken, string RefreshToken)> RefreshForTokensAsync((string AccessToken, string RefreshToken) session)
+    {
+        var response = await HttpClient.SendNoAuthRequestAsync(
+            HttpMethod.Post,
+            $"{BaseUri}/refresh-token",
+            new { session.AccessToken, session.RefreshToken }
+        );
+        var userToken = SerDeHelper.Deserialize<JObject>(await response.ValidateRequestResponseAsync())?["userToken"];
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        return ($"{userToken?["accessToken"]?["token"]}", $"{userToken?["refreshToken"]}");
     }
 
     private async Task<HttpStatusCode> RefreshAsync((string AccessToken, string RefreshToken) session)

@@ -12,11 +12,7 @@ public interface IRefreshTokenRepository : IEntityRepository<RefreshTokenEntity,
         CancellationToken cancellationToken = default
     );
 
-    Task<RefreshTokenEntity?> GetEntityByPreviousTokenAsync(
-        string userId,
-        string previousToken,
-        CancellationToken cancellationToken = default
-    );
+    Task<RefreshTokenEntity?> GetEntityAsync(string userId, Guid id, CancellationToken cancellationToken = default);
 
     Task<List<RefreshTokenEntity>> GetEntityItemsAsync(
         string userId,

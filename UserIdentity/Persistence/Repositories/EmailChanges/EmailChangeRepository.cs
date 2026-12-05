@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using PolyzenKit.Common.Extensions;
 using PolyzenKit.Persistence.Repositories;
 using UserIdentity.Domain.EmailChanges;
 
@@ -13,11 +12,11 @@ public class EmailChangeRepository(AppDbContext dbContext) : EntityRepository<Em
         CancellationToken cancellationToken = default
     )
     {
-        var userId = ObjectExtensions.RequireNonNullValue(entity.UserId, nameof(entity.UserId));
+        ArgumentNullException.ThrowIfNull(entity.UserId);
 
-        var existingEntity = await DbSet.SingleOrDefaultAsync(e => e.UserId == userId, cancellationToken);
+        var existingEntity = await DbSet.SingleOrDefaultAsync(e => e.UserId == entity.UserId, cancellationToken);
 
-        return queryCondition.Apply(existingEntity, userId);
+        return queryCondition.Apply(existingEntity, entity.UserId);
     }
 
     public async Task DeleteEntityItemsAsync(string userId, CancellationToken cancellationToken = default) =>

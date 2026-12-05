@@ -13,6 +13,7 @@ using UserIdentity.Common.Enums;
 using UserIdentity.Common.Errors;
 using UserIdentity.Domain.LoginTickets;
 using UserIdentity.Persistence.Repositories.LoginTickets;
+using UserIdentity.Persistence.Repositories.Users;
 using UserIdentity.UnitTests.TestUtils;
 using Xunit;
 
@@ -25,6 +26,7 @@ public class GetSecondStepTicketQueryHandlerTests
     private readonly ITokenFactory _tokenFactory = A.Fake<ITokenFactory>();
     private readonly UserManager<IdentityUser> _userManager = IdentityFakes.UserManager();
     private readonly ILoginTicketRepository _loginTicketRepository = A.Fake<ILoginTicketRepository>();
+    private readonly IUserRepository _userRepository = A.Fake<IUserRepository>();
     private readonly IGetItemQueryHandler<GetAccountLimitQuery, AccountLimitViewModel> _getAccountLimitQueryHandler = A.Fake<
         IGetItemQueryHandler<GetAccountLimitQuery, AccountLimitViewModel>
     >();
@@ -72,6 +74,22 @@ public class GetSecondStepTicketQueryHandlerTests
         // Assert
         Assert.Same(_loginTicket, vm.LoginTicket);
         Assert.Same(_user, vm.User);
+    }
+
+    [Fact]
+    public async Task The_Users_Row_Is_Locked_Before_The_User_And_Its_Limits_Are_Read()
+    {
+        // Act
+        await GetHandler().GetItemAsync(GetQuery(SignInStep.SecondFactor), TestContext.Current.CancellationToken);
+
+        // Assert
+        A.CallTo(() => _userRepository.GetEntityItemForUpdateAsync(_user.Id, A<CancellationToken>._))
+            .MustHaveHappenedOnceExactly()
+            .Then(A.CallTo(() => _userManager.FindByIdAsync(_user.Id)).MustHaveHappenedOnceExactly())
+            .Then(
+                A.CallTo(() => _getAccountLimitQueryHandler.GetItemAsync(A<GetAccountLimitQuery>._, A<CancellationToken>._))
+                    .MustHaveHappenedOnceExactly()
+            );
     }
 
     [Theory]
@@ -126,5 +144,5 @@ public class GetSecondStepTicketQueryHandlerTests
     private GetSecondStepTicketQuery GetQuery(SignInStep step) => new("ticket", _registeredApp, step);
 
     private GetSecondStepTicketQueryHandler GetHandler() =>
-        new(_tokenFactory, _userManager, _loginTicketRepository, _getAccountLimitQueryHandler, new FakeTimeProvider(_now));
+        new(_tokenFactory, _userManager, _loginTicketRepository, _userRepository, _getAccountLimitQueryHandler, new FakeTimeProvider(_now));
 }

@@ -77,6 +77,18 @@ public class GetStepUpUserQueryHandlerTests
     }
 
     [Fact]
+    public async Task The_Admins_Row_Is_Locked_Before_The_Admin_Is_Read()
+    {
+        // Act
+        await GetHandler().GetItemAsync(GetQuery(), TestContext.Current.CancellationToken);
+
+        // Assert
+        A.CallTo(() => _userRepository.GetEntityItemForUpdateAsync(_user.Id, A<CancellationToken>._))
+            .MustHaveHappenedOnceExactly()
+            .Then(A.CallTo(() => _userManager.FindByIdAsync(_user.Id)).MustHaveHappenedOnceExactly());
+    }
+
+    [Fact]
     public async Task A_Locked_Out_Admin_Is_Refused()
     {
         // Arrange

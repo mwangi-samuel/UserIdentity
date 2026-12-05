@@ -84,46 +84,52 @@ public class ConfirmTwoFactorSetupCommandHandler(
     {
         var registeredApp = command.RegisteredApp;
 
-        var secondStep = await _getSecondStepTicketQueryHandler.GetItemAsync(
-            new GetSecondStepTicketQuery(command.Ticket, registeredApp, SignInStep.SetUpSecondFactor),
-            cancellationToken
-        );
-
-        var user = secondStep.User;
-        var loginTicket = secondStep.LoginTicket;
-        var method = loginTicket.Method ?? throw new InvalidDataException(ErrorMessages.TwoFactor.ChooseMethodFirst);
-
-        var signInSettings = (
-            await _getSignInSettingsQueryHandler.GetItemAsync(new GetSignInSettingsQuery(registeredApp.Id), cancellationToken)
-        ).SignInSettings;
-
-        if (!AllowedTwoFactorMethods.For(signInSettings).Contains(method))
-            throw new InvalidDataException(ErrorMessages.TwoFactor.MethodNotAllowed);
-
-        if (method != TwoFactorMethod.Email && string.IsNullOrWhiteSpace(command.Code))
-            throw new InvalidDataException(ErrorMessages.TwoFactor.CodeRequired);
-
-        var outcome = method switch
-        {
-            TwoFactorMethod.Authenticator => await AuthenticatorCodes.IsValidAsync(_userManager, user, command.Code!)
-                ? CodeCheckOutcome.Verified
-                : CodeCheckOutcome.WrongCode,
-            TwoFactorMethod.Sms => await CheckTextMessageCodeAsync(command, loginTicket, cancellationToken),
-            _ => CodeCheckOutcome.Verified,
-        };
-
-        if (outcome == CodeCheckOutcome.WrongCode)
-        {
-            await _recordFailedSignInCommandHandler.CreateItemAsync(new RecordFailedSignInCommand(user, true), user.Id, cancellationToken);
-            throw new InvalidDataException(ErrorMessages.Codes.NotAccepted);
-        }
-
-        CodeOutcomes.EnsureVerified(outcome);
-
         await _unitOfWork.BeginTransactionAsync(cancellationToken);
 
         try
         {
+            var secondStep = await _getSecondStepTicketQueryHandler.GetItemAsync(
+                new GetSecondStepTicketQuery(command.Ticket, registeredApp, SignInStep.SetUpSecondFactor),
+                cancellationToken
+            );
+
+            var user = secondStep.User;
+            var loginTicket = secondStep.LoginTicket;
+            var method = loginTicket.Method ?? throw new InvalidDataException(ErrorMessages.TwoFactor.ChooseMethodFirst);
+
+            var signInSettings = (
+                await _getSignInSettingsQueryHandler.GetItemAsync(new GetSignInSettingsQuery(registeredApp.Id), cancellationToken)
+            ).SignInSettings;
+
+            if (!AllowedTwoFactorMethods.For(signInSettings).Contains(method))
+                throw new InvalidDataException(ErrorMessages.TwoFactor.MethodNotAllowed);
+
+            if (method != TwoFactorMethod.Email && string.IsNullOrWhiteSpace(command.Code))
+                throw new InvalidDataException(ErrorMessages.TwoFactor.CodeRequired);
+
+            var outcome = method switch
+            {
+                TwoFactorMethod.Authenticator => await AuthenticatorCodes.IsValidAsync(_userManager, user, command.Code!)
+                    ? CodeCheckOutcome.Verified
+                    : CodeCheckOutcome.WrongCode,
+                TwoFactorMethod.Sms => await CheckTextMessageCodeAsync(command, loginTicket, cancellationToken),
+                _ => CodeCheckOutcome.Verified,
+            };
+
+            if (outcome == CodeCheckOutcome.WrongCode)
+            {
+                await _recordFailedSignInCommandHandler.CreateItemAsync(
+                    new RecordFailedSignInCommand(user, true),
+                    user.Id,
+                    cancellationToken
+                );
+                await _unitOfWork.CommitTransactionAsync(cancellationToken);
+
+                throw new InvalidDataException(ErrorMessages.Codes.NotAccepted);
+            }
+
+            CodeOutcomes.EnsureVerified(outcome);
+
             var recoveryCodes = await SaveMethodAsync(command, user, loginTicket, method, cancellationToken);
 
             await _refreshTokenRepository.DeleteEntityItemsAsync(user.Id, cancellationToken: cancellationToken);

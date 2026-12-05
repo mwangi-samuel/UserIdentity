@@ -1,7 +1,9 @@
 ﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
 using PolyzenKit.Application.Core;
 using PolyzenKit.Application.Core.Interfaces;
 using PolyzenKit.Common.Exceptions;
+using PolyzenKit.Common.Settings;
 using UserIdentity.Application.Core.Roles.Shared;
 using UserIdentity.Common.Errors;
 using UserIdentity.Persistence.Repositories.InviteCodes;
@@ -15,9 +17,13 @@ public record DeleteRoleCommand : IBaseCommand
     public string? AppName { get; init; }
 }
 
-public class DeleteRoleCommandHandler(RoleManager<IdentityRole> roleManager, IInviteCodeRepository inviteCodeRepository)
-    : IDeleteItemCommandHandler<DeleteRoleCommand, DeleteRecordViewModel>
+public class DeleteRoleCommandHandler(
+    RoleManager<IdentityRole> roleManager,
+    IInviteCodeRepository inviteCodeRepository,
+    IOptions<RoleSettings> roleSettingsOptions
+) : IDeleteItemCommandHandler<DeleteRoleCommand, DeleteRecordViewModel>
 {
+    private readonly RoleSettings _roleSettings = roleSettingsOptions.Value;
     private readonly RoleManager<IdentityRole> _roleManager = roleManager;
     private readonly IInviteCodeRepository _inviteCodeRepository = inviteCodeRepository;
 
@@ -28,6 +34,9 @@ public class DeleteRoleCommandHandler(RoleManager<IdentityRole> roleManager, IIn
     )
     {
         var role = await AppRoleNames.GetAppRoleAsync(_roleManager, command.RoleId, command.AppName);
+
+        if (command.AppName is not null && AppRoleNames.IsAppAdminRole(role.Name, command.AppName, _roleSettings))
+            throw new IllegalOperationException(ErrorMessages.Roles.AdminRoleNotManaged);
 
         if ((await _inviteCodeRepository.GetUnusedEntityItemsByRoleAsync(role.Name!, cancellationToken)).Count > 0)
             throw new IllegalOperationException(ErrorMessages.Roles.GrantedByUnusedInvites);

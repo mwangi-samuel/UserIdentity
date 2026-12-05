@@ -197,13 +197,13 @@ Directory.Packages.props
 - **Times:** every `DateTime` stored or passed as a query parameter is UTC (`DateTimeKind.Utc`), because Npgsql refuses other kinds for `timestamp with time zone`. Take the time from `TimeProvider`, and convert a `DateTime` that comes from a request to UTC before it reaches a query.
 **Keys and concurrency**
 - Entities use `Guid` keys configured with `ConfigureGuidPrimaryKey()` (time-ordered v7 GUIDs). Child rows that are only reached through their parent may use `long` keys with `ConfigureLongPrimaryKey()`.
-- Every uniqueness rule has a unique index. A handler may also check first to give a precise message; the index is what guarantees it.
+- Every uniqueness rule has a unique index. A handler may also check first, with `QueryCondition.MustNotExist.OrThrow(...)`, to give a precise message; the index is what guarantees it.
 - An aggregate that can be changed by concurrent requests carries a `Guid Version` concurrency token, rotated on every change. A conflict becomes a 409.
 
 **Repositories** (`Persistence/Repositories/<Feature>/`)
-- Each holds an interface and an implementation. The interface extends `IEntityRepository<TEntity, TKey>` and `IItemEntityRepository<TEntity, TKey>`; the class extends `EntityRepository<TEntity, TKey>`.
-- `GetEntityByAlternateIdAsync` looks up by the entity's natural key, scoped to the app, and ends with `queryCondition.Apply(existing, key)`.
-- Repositories return data or `null`. The only exception they throw is `NoRecordException` from a `MustExist` lookup or a DTO read by id.
+- Each holds an interface and an implementation. The interface extends `IEntityRepository<TEntity, TKey>`, and also `IItemEntityRepository<TEntity, TKey>` when a handler looks the entity up by its natural key; the class extends `EntityRepository<TEntity, TKey>`.
+- `GetEntityByAlternateIdAsync` looks up by the entity's natural key, scoped to the app, and ends with `queryCondition.Apply(existing, key)`. It guards each key it reads with `ArgumentNullException.ThrowIfNull(entity.Key)`: a key the handler didn't set is a bug, answered with a 500, not a bad request.
+- Repositories return data or `null`. The exceptions they throw are the lookup condition's (`NoRecordException` for `MustExist`, `RecordExistsException` for `MustNotExist`, or the handler's own given with `OrThrow`) and `NoRecordException` from a read by id.
 - No business rules and no response building in repositories.
 - Write one query method with nullable filters (`search == null || ...`), not one method per combination of filters.
 - Lists filter first, then order with a unique tie-breaker (`.ThenBy(e => e.Id)`), project with `.Select(XDto.Basic)` and end with `ToPageAsync(page, pageSize, cancellationToken)`.
@@ -232,7 +232,8 @@ Each file under `Application/Core/<Feature>/{Commands,Queries,Events}` holds one
 | `IEventHandler<TEvent>` | `HandleEventAsync(event, ct)` | `IBaseEvent` |
 
 - An action that isn't create, read or delete (approve, cancel, fulfil) is an update command of its own: `CancelOrderCommand` with `IUpdateItemCommandHandler`.
-- Write handlers on audited entities derive from `BaseAuditableItemCommandHandler<TKey, TEntity, TRepository>` and save through `CreateEntityItemAsync` and `UpdateEntityItemAsync`, which set the audit fields. `CreateEntityItemAsync` first checks the natural key with `QueryCondition.MustNotExist`.
+- Write handlers on audited entities derive from `BaseAuditableItemCommandHandler<TKey, TEntity, TRepository>` and save through `CreateEntityItemAsync` and `UpdateEntityItemAsync`, which set the audit fields. `CreateEntityItemAsync` doesn't look the entity up first: its unique index refuses a duplicate with a 400.
+- Look up by natural key with `QueryCondition.MustExist` or `MustNotExist`, adding `OrThrow(() => new IllegalOperationException(ErrorMessages.Orders.AlreadyPaid))` when the error needs the handler's own text or status. Look up with `MayOrMayNotExist` only when the result feeds a further decision, such as a version, an expiry or a comparison of ids, never to throw when it is or isn't `null`.
 - View models are records: `ItemDetailBaseViewModel` for one item, `ItemsBaseViewModel` for a list (with `TotalCount`), `DeleteRecordViewModel` for deletes, `BaseViewModel` otherwise. They hold DTOs, never entities.
 - Read the time from an injected `TimeProvider` (`GetUtcNow().UtcDateTime`), never `DateTime.UtcNow`. Log through `ILogger<T>`.
 - Logic several handlers of a feature use goes in the feature's `Shared/` folder, one class per job, named for its job (`Products/Shared/ProductEditor.cs`). Nothing sits directly in the feature folder.

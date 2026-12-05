@@ -6,6 +6,7 @@ using PolyzenKit.Application.Core.Messages.Commands;
 using PolyzenKit.Application.Core.Messages.ViewModels;
 using PolyzenKit.Application.Interfaces;
 using PolyzenKit.Common.Exceptions;
+using PolyzenKit.Common.Extensions;
 using PolyzenKit.Domain.Dtos;
 using PolyzenKit.Domain.Entities;
 using PolyzenKit.Domain.Entities.RegisteredApps;
@@ -174,8 +175,8 @@ public class RegisterUserCommandHandler(
     )
     {
         // A blank email would be stored as an empty string, and the unique index allows only one of those
-        var userEmail = string.IsNullOrWhiteSpace(input.UserEmail) ? null : input.UserEmail;
-        var phoneNumber = string.IsNullOrWhiteSpace(input.PhoneNumber) ? null : input.PhoneNumber;
+        var userEmail = input.UserEmail.NullIfWhiteSpace();
+        var phoneNumber = input.PhoneNumber.NullIfWhiteSpace();
 
         var hasInviteCode = !string.IsNullOrWhiteSpace(input.InviteCode);
 
@@ -296,31 +297,10 @@ public class RegisterUserCommandHandler(
         if (!signInSettings.RequireConfirmedAccount)
             throw new InvalidDataException(ErrorMessages.Users.AccountNotCreated);
 
-        var notices = await _createAccountLimitEventCommandHandler.CreateItemAsync(
-            new CreateAccountLimitEventCommand(existingUser.Id, AccountLimitKind.SignUpAttemptNotice),
-            existingUser.Id,
-            cancellationToken
-        );
+        var existingUserDetails = await _userRepository.GetUserDtoAsync(existingUser.Id, command.RegisteredApp.AppName, cancellationToken);
 
-        if (!notices.IsReached)
-        {
-            var existingUserDetails = await _userRepository.GetUserDtoAsync(existingUser.Id, null, cancellationToken) ?? new UserDto();
-
-            await _createOutboxMessageCommandHandler.CreateItemAsync(
-                new CreateOutboxMessageCommand(
-                    UserMessages.SignUpAttempted,
-                    UserMessages.SignUpAttempt(
-                        existingUser,
-                        existingUserDetails,
-                        command.RegisteredApp.AppName,
-                        command.RequestContext,
-                        now
-                    )
-                ),
-                existingUser.Id,
-                cancellationToken
-            );
-        }
+        if (existingUserDetails is not null)
+            await NoticeSignUpAttemptAsync(command, existingUser, existingUserDetails, now, cancellationToken);
 
         var unsavedUserDetails = new UserEntity
         {
@@ -338,6 +318,33 @@ public class RegisterUserCommandHandler(
             Ticket = _tokenFactory.GenerateToken(),
             CodeSentTo = ContactMask.For(newUser.Email, newUser.PhoneNumber),
         };
+    }
+
+    private async Task NoticeSignUpAttemptAsync(
+        RegisterUserCommand command,
+        IdentityUser existingUser,
+        UserDto existingUserDetails,
+        DateTime now,
+        CancellationToken cancellationToken
+    )
+    {
+        var notices = await _createAccountLimitEventCommandHandler.CreateItemAsync(
+            new CreateAccountLimitEventCommand(existingUser.Id, AccountLimitKind.SignUpAttemptNotice),
+            existingUser.Id,
+            cancellationToken
+        );
+
+        if (notices.IsReached)
+            return;
+
+        await _createOutboxMessageCommandHandler.CreateItemAsync(
+            new CreateOutboxMessageCommand(
+                UserMessages.SignUpAttempted,
+                UserMessages.SignUpAttempt(existingUser, existingUserDetails, command.RegisteredApp.AppName, command.RequestContext, now)
+            ),
+            existingUser.Id,
+            cancellationToken
+        );
     }
 
     private async Task<UserEntity> CreateAccountAsync(

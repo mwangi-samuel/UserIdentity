@@ -76,7 +76,7 @@ public class BootstrapAdminCommandHandler(
                 UserName = settings.UserName,
                 Email = settings.Email,
                 EmailConfirmed = true,
-                PhoneNumber = string.IsNullOrWhiteSpace(settings.PhoneNumber) ? null : settings.PhoneNumber,
+                PhoneNumber = settings.PhoneNumber.NullIfWhiteSpace(),
                 PhoneNumberConfirmed = false,
             };
 
@@ -93,6 +93,7 @@ public class BootstrapAdminCommandHandler(
                 Id = admin.Id,
                 FirstName = settings.FirstName!,
                 LastName = settings.LastName!,
+                ActivatedAt = now,
             };
             userDetails.SetEntityAuditFields(admin.Id, now);
             _userRepository.CreateEntityItem(userDetails);

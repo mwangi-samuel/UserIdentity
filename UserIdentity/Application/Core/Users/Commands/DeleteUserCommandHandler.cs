@@ -5,18 +5,17 @@ using PolyzenKit.Application.Core;
 using PolyzenKit.Application.Core.Interfaces;
 using PolyzenKit.Application.Core.Messages.Commands;
 using PolyzenKit.Application.Core.Messages.ViewModels;
-using PolyzenKit.Application.Interfaces;
 using PolyzenKit.Common.Exceptions;
 using PolyzenKit.Common.Extensions;
 using PolyzenKit.Common.Settings;
 using PolyzenKit.Domain.Entities.RegisteredApps;
 using PolyzenKit.Persistence.Repositories;
 using UserIdentity.Application.Core.AccountLimits.ViewModels;
+using UserIdentity.Application.Core.TwoFactor.Queries;
+using UserIdentity.Application.Core.TwoFactor.ViewModels;
 using UserIdentity.Application.Core.Users.Shared;
 using UserIdentity.Common.Errors;
-using UserIdentity.Domain.StepUps;
 using UserIdentity.Persistence.Repositories.InviteCodes;
-using UserIdentity.Persistence.Repositories.StepUps;
 using UserIdentity.Persistence.Repositories.UserRegisteredApps;
 using UserIdentity.Persistence.Repositories.Users;
 using UserIdentity.Persistence.Repositories.WaitLists;
@@ -53,8 +52,7 @@ public class DeleteUserCommandHandler(
     IUserRegisteredAppRepository userRegisteredAppRepository,
     IInviteCodeRepository inviteCodeRepository,
     IWaitListRepository waitListRepository,
-    IStepUpRepository stepUpRepository,
-    ITokenFactory tokenFactory,
+    IGetItemQueryHandler<GetStepUpQuery, StepUpViewModel> getStepUpQueryHandler,
     ICreateItemCommandHandler<RecordFailedSignInCommand, AccountLimitViewModel> recordFailedSignInCommandHandler,
     ICreateItemCommandHandler<CreateOutboxMessageCommand, OutboxMessageViewModel> createOutboxMessageCommandHandler,
     TimeProvider timeProvider
@@ -67,8 +65,7 @@ public class DeleteUserCommandHandler(
     private readonly IUserRegisteredAppRepository _userRegisteredAppRepository = userRegisteredAppRepository;
     private readonly IInviteCodeRepository _inviteCodeRepository = inviteCodeRepository;
     private readonly IWaitListRepository _waitListRepository = waitListRepository;
-    private readonly IStepUpRepository _stepUpRepository = stepUpRepository;
-    private readonly ITokenFactory _tokenFactory = tokenFactory;
+    private readonly IGetItemQueryHandler<GetStepUpQuery, StepUpViewModel> _getStepUpQueryHandler = getStepUpQueryHandler;
     private readonly ICreateItemCommandHandler<RecordFailedSignInCommand, AccountLimitViewModel> _recordFailedSignInCommandHandler =
         recordFailedSignInCommandHandler;
     private readonly ICreateItemCommandHandler<CreateOutboxMessageCommand, OutboxMessageViewModel> _createOutboxMessageCommandHandler =
@@ -104,7 +101,10 @@ public class DeleteUserCommandHandler(
             await PasswordCheck.EnsureAsync(_userManager, _recordFailedSignInCommandHandler, user, command.Password, cancellationToken);
         }
         else
-            await EnsureStepUpAsync(command, now, cancellationToken);
+            await _getStepUpQueryHandler.GetItemAsync(
+                new GetStepUpQuery(command.Ticket, command.Changer.UserId, command.ChangerAppId),
+                cancellationToken
+            );
 
         var globalAdminRole = _roleSettings.GlobalAdminRole.TrimAndLowerInvariant();
 
@@ -148,19 +148,5 @@ public class DeleteUserCommandHandler(
         }
 
         return new DeleteRecordViewModel();
-    }
-
-    private async Task EnsureStepUpAsync(DeleteUserCommand command, DateTime now, CancellationToken cancellationToken)
-    {
-        var stepUp = string.IsNullOrWhiteSpace(command.Ticket)
-            ? null
-            : await _stepUpRepository.GetEntityByAlternateIdAsync(
-                new StepUpEntity { Ticket = _tokenFactory.HashToken(command.Ticket), AppId = command.ChangerAppId },
-                QueryCondition.MayOrMayNotExist,
-                cancellationToken
-            );
-
-        if (stepUp is null || stepUp.UserId != command.Changer.UserId || stepUp.Expires <= now)
-            throw new IllegalOperationException(ErrorMessages.TwoFactor.ConfirmFirst);
     }
 }

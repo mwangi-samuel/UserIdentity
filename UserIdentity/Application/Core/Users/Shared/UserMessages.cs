@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Identity;
 using PolyzenKit.Application.Core.Messages.Events;
+using PolyzenKit.Common.Extensions;
 using UserIdentity.Common.Enums;
 using UserIdentity.Domain.PasswordResets;
 using UserIdentity.Domain.Users;
@@ -208,7 +209,7 @@ public static class UserMessages
     private static UserMessageData Data(UserEntity userDetails, RequestContext requestContext) =>
         new()
         {
-            FirstName = NullIfBlank(userDetails.FirstName),
+            FirstName = userDetails.FirstName.NullIfWhiteSpace(),
             IpAddress = requestContext.IpAddress,
             Device = requestContext.Device,
         };
@@ -216,10 +217,8 @@ public static class UserMessages
     private static MessageRecipient Recipient(string? email, string? phoneNumber, UserEntity userDetails) =>
         new()
         {
-            Email = NullIfBlank(email),
-            Phone = NullIfBlank(phoneNumber),
-            Name = NullIfBlank($"{userDetails.FirstName} {userDetails.LastName}".Trim()),
+            Email = email.NullIfWhiteSpace(),
+            Phone = phoneNumber.NullIfWhiteSpace(),
+            Name = $"{userDetails.FirstName} {userDetails.LastName}".TrimToNull(),
         };
-
-    private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 }

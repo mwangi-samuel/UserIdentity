@@ -116,26 +116,21 @@ public class RefreshTokenRepositoryTests
     }
 
     [Fact]
-    public async Task GetEntityByPreviousTokenAsync_Returns_Entity_With_Matching_Previous_Token()
+    public async Task GetEntityAsync_Returns_The_Users_Session_Only()
     {
         // Arrange
         var context = AppDbContextTestFactory.GetAppDbContext();
         var repository = new RefreshTokenRepository(context);
         var refreshToken = BuildRefreshToken();
-        refreshToken.PreviousToken = Guid.NewGuid().ToString();
 
         context.RefreshToken.Add(refreshToken);
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var result = await repository.GetEntityByPreviousTokenAsync(
-            refreshToken.UserId,
-            refreshToken.PreviousToken,
-            TestContext.Current.CancellationToken
-        );
-        var otherUserResult = await repository.GetEntityByPreviousTokenAsync(
+        var result = await repository.GetEntityAsync(refreshToken.UserId, refreshToken.Id, TestContext.Current.CancellationToken);
+        var otherUserResult = await repository.GetEntityAsync(
             Guid.NewGuid().ToString(),
-            refreshToken.PreviousToken,
+            refreshToken.Id,
             TestContext.Current.CancellationToken
         );
 

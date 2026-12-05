@@ -32,8 +32,10 @@ public class ExchangeRefreshTokenCommandHandlerTests
     private const string RefreshToken = "SamplevalidRefreshToken";
     private const string RefreshTokenHash = "SamplevalidRefreshTokenHash";
     private const int RefreshTokenValidForSeconds = 2592000;
+    private const int SessionLifetimeSeconds = 7776000;
 
     private static readonly DateTime _now = new(2026, 11, 11, 12, 0, 0, DateTimeKind.Utc);
+    private static readonly Guid _sessionId = Guid.CreateVersion7();
 
     private readonly IOptions<RefreshTokenSettings> _refreshTokenSettings;
     private readonly IJwtTokenHandler _jwtTokenHandler;
@@ -64,7 +66,9 @@ public class ExchangeRefreshTokenCommandHandlerTests
 
     public ExchangeRefreshTokenCommandHandlerTests()
     {
-        _refreshTokenSettings = Options.Create(new RefreshTokenSettings { ValidForSeconds = RefreshTokenValidForSeconds });
+        _refreshTokenSettings = Options.Create(
+            new RefreshTokenSettings { ValidForSeconds = RefreshTokenValidForSeconds, SessionLifetimeSeconds = SessionLifetimeSeconds }
+        );
         _jwtTokenHandler = A.Fake<IJwtTokenHandler>();
         _tokenFactory = A.Fake<ITokenFactory>();
         _unitOfWork = A.Fake<IUnitOfWork>();
@@ -185,7 +189,7 @@ public class ExchangeRefreshTokenCommandHandlerTests
     }
 
     [Fact]
-    public async Task ExchangeRefreshToken_With_No_Existing_Refresh_Token_Throws_SecurityTokenException()
+    public async Task ExchangeRefreshToken_With_No_Existing_Refresh_Token_Or_Session_Throws_SecurityTokenException()
     {
         // Arrange
         var command = GetExchangeRefreshTokenCommand();
@@ -193,9 +197,7 @@ public class ExchangeRefreshTokenCommandHandlerTests
         SetUpValidAccessToken(command);
         SetUpRefreshTokenLookup(null);
 
-        A.CallTo(() =>
-                _refreshTokenRepository.GetEntityByPreviousTokenAsync(TestStringHelper.UserId, RefreshTokenHash, A<CancellationToken>._)
-            )
+        A.CallTo(() => _refreshTokenRepository.GetEntityAsync(TestStringHelper.UserId, _sessionId, A<CancellationToken>._))
             .Returns((RefreshTokenEntity?)null);
 
         var hanndler = GetExchangeRefreshTokenCommandHandler();
@@ -210,26 +212,23 @@ public class ExchangeRefreshTokenCommandHandlerTests
     }
 
     [Fact]
-    public async Task ExchangeRefreshToken_With_Replaced_Refresh_Token_Removes_Session_And_Throws_SecurityTokenException()
+    public async Task ExchangeRefreshToken_With_Any_Replaced_Refresh_Token_Of_The_Session_Removes_It_And_Throws_SecurityTokenException()
     {
         // Arrange
         var command = GetExchangeRefreshTokenCommand();
 
         var sessionEntity = new RefreshTokenEntity
         {
-            Id = Guid.NewGuid(),
+            Id = _sessionId,
             UserId = TestStringHelper.UserId,
             Token = "CurrentRefreshTokenHash",
-            PreviousToken = RefreshTokenHash,
             Expires = _now.AddDays(10),
         };
 
         SetUpValidAccessToken(command);
         SetUpRefreshTokenLookup(null);
 
-        A.CallTo(() =>
-                _refreshTokenRepository.GetEntityByPreviousTokenAsync(TestStringHelper.UserId, RefreshTokenHash, A<CancellationToken>._)
-            )
+        A.CallTo(() => _refreshTokenRepository.GetEntityAsync(TestStringHelper.UserId, _sessionId, A<CancellationToken>._))
             .Returns(sessionEntity);
 
         var hanndler = GetExchangeRefreshTokenCommandHandler();
@@ -243,6 +242,51 @@ public class ExchangeRefreshTokenCommandHandlerTests
         A.CallTo(() => _refreshTokenRepository.RemoveEntityItem(sessionEntity)).MustHaveHappenedOnceExactly();
         A.CallTo(() => _unitOfWork.SaveChangesAsync(A<CancellationToken>._)).MustHaveHappenedOnceExactly();
         A.CallTo(() => _refreshTokenRepository.UpdateEntityItem(A<RefreshTokenEntity>._)).MustNotHaveHappened();
+    }
+
+    [Fact]
+    public async Task ExchangeRefreshToken_With_An_Access_Token_Without_A_Session_Removes_Nothing_And_Throws_SecurityTokenException()
+    {
+        // Arrange
+        var command = GetExchangeRefreshTokenCommand();
+
+        SetUpValidAccessToken(command, sessionId: null);
+        SetUpRefreshTokenLookup(null);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<SecurityTokenException>(() =>
+            GetExchangeRefreshTokenCommandHandler().UpdateItemAsync(command, TestStringHelper.UserId, TestContext.Current.CancellationToken)
+        );
+
+        A.CallTo(() => _refreshTokenRepository.GetEntityAsync(A<string>._, A<Guid>._, A<CancellationToken>._)).MustNotHaveHappened();
+        A.CallTo(() => _refreshTokenRepository.RemoveEntityItem(A<RefreshTokenEntity>._)).MustNotHaveHappened();
+    }
+
+    [Fact]
+    public async Task ExchangeRefreshToken_Never_Extends_A_Session_Past_Its_Lifetime()
+    {
+        // Arrange
+        var command = GetExchangeRefreshTokenCommand();
+        var createdAt = _now.AddSeconds(-SessionLifetimeSeconds).AddDays(1);
+        var dbRefreshToken = new RefreshTokenEntity
+        {
+            Id = _sessionId,
+            UserId = TestStringHelper.UserId,
+            Token = RefreshTokenHash,
+            Expires = _now.AddMinutes(5),
+            CreatedAt = createdAt,
+        };
+
+        SetUpValidAccessToken(command);
+        SetUpRefreshTokenLookup((dbRefreshToken, true));
+        SetUpNewAccessToken("new-access-token", 180, dbRefreshToken.Id);
+
+        // Act
+        await GetExchangeRefreshTokenCommandHandler()
+            .UpdateItemAsync(command, TestStringHelper.UserId, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(createdAt.AddSeconds(SessionLifetimeSeconds), dbRefreshToken.Expires);
     }
 
     [Fact]
@@ -289,6 +333,7 @@ public class ExchangeRefreshTokenCommandHandlerTests
             Token = RefreshTokenHash,
             Expires = _now.AddMinutes(5),
             Version = originalVersion,
+            CreatedAt = _now.AddDays(-1),
         };
 
         var updatedRefreshToken = RefreshToken + "updated";
@@ -316,7 +361,6 @@ public class ExchangeRefreshTokenCommandHandlerTests
         Assert.Equal(updatedRefreshToken, vm.UserToken.RefreshToken);
 
         Assert.Equal(updatedRefreshTokenHash, dbRefreshToken.Token);
-        Assert.Equal(RefreshTokenHash, dbRefreshToken.PreviousToken);
         Assert.Equal(_now.AddSeconds(RefreshTokenValidForSeconds), dbRefreshToken.Expires);
         Assert.Equal(TestStringHelper.UserId, dbRefreshToken.UpdatedBy);
         Assert.Equal(_now, dbRefreshToken.UpdatedAt);
@@ -502,7 +546,9 @@ public class ExchangeRefreshTokenCommandHandlerTests
     private static ExchangeRefreshTokenCommand GetExchangeRefreshTokenCommand() =>
         new() { AccessToken = AccessToken, RefreshToken = RefreshToken };
 
-    private void SetUpValidAccessToken(ExchangeRefreshTokenCommand command)
+    private void SetUpValidAccessToken(ExchangeRefreshTokenCommand command) => SetUpValidAccessToken(command, _sessionId);
+
+    private void SetUpValidAccessToken(ExchangeRefreshTokenCommand command, Guid? sessionId)
     {
         var tokenValidationResult = new TokenValidationResult { };
 
@@ -512,6 +558,8 @@ public class ExchangeRefreshTokenCommandHandlerTests
         A.CallTo(() => _jwtTokenHandler.ResolveTokenValue<string?>(tokenValidationResult, JwtRegisteredClaimNames.Name))
             .Returns("old-user-name@example.com");
         A.CallTo(() => _jwtTokenHandler.ResolveTokenValue<string?>(tokenValidationResult, JwtRegisteredClaimNames.Azp)).Returns("TestApp");
+        A.CallTo(() => _jwtTokenHandler.ResolveTokenValue<string?>(tokenValidationResult, JwtRegisteredClaimNames.Sid))
+            .Returns(sessionId?.ToString());
     }
 
     private void SetUpRefreshTokenLookup((RefreshTokenEntity Entity, bool IsForApp)? lookup) =>

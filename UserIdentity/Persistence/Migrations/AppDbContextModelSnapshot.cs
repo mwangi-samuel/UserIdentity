@@ -921,11 +921,6 @@ namespace UserIdentity.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_deleted");
 
-                    b.Property<string>("PreviousToken")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)")
-                        .HasColumnName("previous_token");
-
                     b.Property<string>("Token")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -959,10 +954,6 @@ namespace UserIdentity.Persistence.Migrations
 
                     b.HasIndex("Expires")
                         .HasDatabaseName("ix_refresh_tokens_expires");
-
-                    b.HasIndex("PreviousToken")
-                        .IsUnique()
-                        .HasDatabaseName("ix_refresh_tokens_previous_token");
 
                     b.HasIndex("Token")
                         .IsUnique()
@@ -1099,6 +1090,10 @@ namespace UserIdentity.Persistence.Migrations
                     b.Property<string>("Id")
                         .HasColumnType("text")
                         .HasColumnName("id");
+
+                    b.Property<DateTime?>("ActivatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("activated_at");
 
                     b.Property<DateTime?>("CreatedAt")
                         .HasColumnType("timestamp with time zone")

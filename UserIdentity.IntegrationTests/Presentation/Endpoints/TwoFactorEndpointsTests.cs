@@ -751,7 +751,7 @@ public class TwoFactorEndpointsTests(TestingWebAppFactory testingWebAppFactory, 
         var response = await HttpClient.SendValidAuthRequestAsync(
             HttpMethod.Post,
             BaseUri + "/two-factor/reset",
-            new { Email = "other.app.user@example.com" }
+            new { Email = "other.app.user@example.com", Ticket = TestDbHelper.CreateStepUpTicket(UserSettingHelper.UserId) }
         );
 
         // Assert
@@ -788,12 +788,35 @@ public class TwoFactorEndpointsTests(TestingWebAppFactory testingWebAppFactory, 
         var response = await HttpClient.SendValidAuthRequestAsync(
             HttpMethod.Post,
             BaseUri + "/two-factor/reset",
-            new { Email = "other.app.user@example.com" }
+            new { Email = "other.app.user@example.com", Ticket = TestDbHelper.CreateStepUpTicket(UserSettingHelper.UserId) }
         );
 
         // Assert
         Assert.Equal(statusCode, response.StatusCode);
         Assert.Equal(callerIsGlobalAdmin ? null : TwoFactorMethod.Email, TestDbHelper.GetTwoFactorMethod(targetUserId));
+    }
+
+    [Fact]
+    public async Task Resetting_Without_A_Step_Up_Ticket_Is_Refused_And_Changes_Nothing()
+    {
+        // Arrange
+        TestDbHelper.SeedDatabase();
+        TestDbHelper.ConfigureIdentityUserAsAdmin();
+        await AllowTwoFactorAsync();
+
+        var targetUserId = TestDbHelper.CreateUserOfApp(RegisteredApp.AppName);
+        TestDbHelper.SetTwoFactorMethod(targetUserId, TwoFactorMethod.Email);
+
+        // Act
+        var response = await HttpClient.SendValidAuthRequestAsync(
+            HttpMethod.Post,
+            BaseUri + "/two-factor/reset",
+            new { Email = "other.app.user@example.com" }
+        );
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NotAcceptable, response.StatusCode);
+        Assert.Equal(TwoFactorMethod.Email, TestDbHelper.GetTwoFactorMethod(targetUserId));
     }
 
     [Fact]

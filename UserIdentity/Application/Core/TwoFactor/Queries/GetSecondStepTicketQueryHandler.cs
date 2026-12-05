@@ -13,6 +13,7 @@ using UserIdentity.Common.Enums;
 using UserIdentity.Common.Errors;
 using UserIdentity.Domain.LoginTickets;
 using UserIdentity.Persistence.Repositories.LoginTickets;
+using UserIdentity.Persistence.Repositories.Users;
 
 namespace UserIdentity.Application.Core.TwoFactor.Queries;
 
@@ -22,6 +23,7 @@ public class GetSecondStepTicketQueryHandler(
     ITokenFactory tokenFactory,
     UserManager<IdentityUser> userManager,
     ILoginTicketRepository loginTicketRepository,
+    IUserRepository userRepository,
     IGetItemQueryHandler<GetAccountLimitQuery, AccountLimitViewModel> getAccountLimitQueryHandler,
     TimeProvider timeProvider
 ) : IGetItemQueryHandler<GetSecondStepTicketQuery, SecondStepTicketViewModel>
@@ -29,6 +31,7 @@ public class GetSecondStepTicketQueryHandler(
     private readonly ITokenFactory _tokenFactory = tokenFactory;
     private readonly UserManager<IdentityUser> _userManager = userManager;
     private readonly ILoginTicketRepository _loginTicketRepository = loginTicketRepository;
+    private readonly IUserRepository _userRepository = userRepository;
     private readonly IGetItemQueryHandler<GetAccountLimitQuery, AccountLimitViewModel> _getAccountLimitQueryHandler =
         getAccountLimitQueryHandler;
     private readonly TimeProvider _timeProvider = timeProvider;
@@ -41,12 +44,13 @@ public class GetSecondStepTicketQueryHandler(
             cancellationToken
         );
 
-        var user =
-            (
-                LoginTicketValidity.IsUsable(loginTicket, query.Step, _timeProvider.GetUtcNow().UtcDateTime)
-                    ? await _userManager.FindByIdAsync(loginTicket.UserId)
-                    : null
-            ) ?? throw new InvalidDataException(ErrorMessages.Codes.NotAccepted);
+        if (!LoginTicketValidity.IsUsable(loginTicket, query.Step, _timeProvider.GetUtcNow().UtcDateTime))
+            throw new InvalidDataException(ErrorMessages.Codes.NotAccepted);
+
+        await _userRepository.GetEntityItemForUpdateAsync(loginTicket.UserId, cancellationToken);
+
+        var user = await _userManager.FindByIdAsync(loginTicket.UserId) ?? throw new InvalidDataException(ErrorMessages.Codes.NotAccepted);
+
         if (await _userManager.IsLockedOutAsync(user))
             throw new InvalidCredentialException($"User {user.Id} is locked out");
 
@@ -58,6 +62,6 @@ public class GetSecondStepTicketQueryHandler(
         if (failedSecondSteps.IsReached)
             throw new InvalidCredentialException($"User {user.Id} reached the daily limit of failed second steps");
 
-        return new SecondStepTicketViewModel { LoginTicket = loginTicket!, User = user };
+        return new SecondStepTicketViewModel { LoginTicket = loginTicket, User = user };
     }
 }

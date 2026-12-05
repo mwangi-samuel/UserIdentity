@@ -10,6 +10,8 @@ using PolyzenKit.Common.Settings;
 using PolyzenKit.Domain.Entities.RegisteredApps;
 using PolyzenKit.Persistence.Repositories;
 using UserIdentity.Application.Core.TwoFactor.Commands;
+using UserIdentity.Application.Core.TwoFactor.Queries;
+using UserIdentity.Application.Core.TwoFactor.ViewModels;
 using UserIdentity.Application.Core.Users.Shared;
 using UserIdentity.Common.Enums;
 using UserIdentity.Domain.Users;
@@ -26,6 +28,9 @@ public class ResetUserTwoFactorCommandHandlerTests
 {
     private static readonly DateTime _now = new(2026, 11, 11, 12, 0, 0, DateTimeKind.Utc);
 
+    private readonly IGetItemQueryHandler<GetStepUpQuery, StepUpViewModel> _getStepUpQueryHandler = A.Fake<
+        IGetItemQueryHandler<GetStepUpQuery, StepUpViewModel>
+    >();
     private readonly UserManager<IdentityUser> _userManager = IdentityFakes.UserManager();
     private readonly IUnitOfWork _unitOfWork = A.Fake<IUnitOfWork>();
     private readonly IUserRepository _userRepository = A.Fake<IUserRepository>();
@@ -123,12 +128,31 @@ public class ResetUserTwoFactorCommandHandlerTests
         );
     }
 
+    [Fact]
+    public async Task A_Reset_Needs_The_Admins_Step_Up_And_Changes_Nothing_Without_It()
+    {
+        // Arrange
+        A.CallTo(() => _getStepUpQueryHandler.GetItemAsync(A<GetStepUpQuery>._, A<CancellationToken>._))
+            .Throws(new IllegalOperationException("confirm first"));
+
+        // Act & Assert
+        await Assert.ThrowsAsync<IllegalOperationException>(() =>
+            GetHandler().UpdateItemAsync(GetCommand(isGlobalAdmin: false), "admin-id", TestContext.Current.CancellationToken)
+        );
+
+        A.CallTo(() => _getStepUpQueryHandler.GetItemAsync(new GetStepUpQuery("ticket", "admin-id", 7), A<CancellationToken>._))
+            .MustHaveHappenedOnceExactly();
+        A.CallTo(() => _unitOfWork.BeginTransactionAsync(A<CancellationToken>._)).MustNotHaveHappened();
+    }
+
     private ResetUserTwoFactorCommand GetCommand(bool isGlobalAdmin) =>
         new()
         {
             Email = _user.Email!,
             RegisteredApp = _registeredApp,
             Changer = new UserChanger("admin-id", isGlobalAdmin),
+            ChangerAppId = 7,
+            Ticket = "ticket",
         };
 
     private ResetUserTwoFactorCommandHandler GetHandler() =>
@@ -141,6 +165,7 @@ public class ResetUserTwoFactorCommandHandlerTests
             _refreshTokenRepository,
             _loginTicketRepository,
             _createOutboxMessageCommandHandler,
+            _getStepUpQueryHandler,
             new FakeTimeProvider(_now)
         );
 }

@@ -1,9 +1,11 @@
 ﻿using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
 using PolyzenKit.Application.Core;
 using PolyzenKit.Application.Core.Interfaces;
 using PolyzenKit.Common.Exceptions;
 using PolyzenKit.Common.Extensions;
+using PolyzenKit.Common.Settings;
 using PolyzenKit.Domain.Entities;
 using UserIdentity.Application.Core.Roles.Shared;
 using UserIdentity.Application.Core.Roles.ViewModels;
@@ -25,9 +27,11 @@ public record UpdateRoleCommand : RoleInput, IBaseCommand
 public class UpdateRoleCommandHandler(
     RoleManager<IdentityRole> roleManager,
     IInviteCodeRepository inviteCodeRepository,
+    IOptions<RoleSettings> roleSettingsOptions,
     TimeProvider timeProvider
 ) : IUpdateItemCommandHandler<UpdateRoleCommand, RoleViewModel>
 {
+    private readonly RoleSettings _roleSettings = roleSettingsOptions.Value;
     private readonly RoleManager<IdentityRole> _roleManager = roleManager;
     private readonly IInviteCodeRepository _inviteCodeRepository = inviteCodeRepository;
     private readonly TimeProvider _timeProvider = timeProvider;
@@ -44,6 +48,15 @@ public class UpdateRoleCommandHandler(
 
         if (command.AppName is not null && !AppRoleNames.IsAppRole(roleName, command.AppName))
             throw new InvalidDataException(ErrorMessages.Roles.NameOutsideApp(AppRoleNames.Prefix(command.AppName)));
+
+        if (
+            command.AppName is not null
+            && (
+                AppRoleNames.IsAppAdminRole(role.Name, command.AppName, _roleSettings)
+                || AppRoleNames.IsAppAdminRole(roleName, command.AppName, _roleSettings)
+            )
+        )
+            throw new IllegalOperationException(ErrorMessages.Roles.AdminRoleNotManaged);
 
         foreach (var inviteCode in await _inviteCodeRepository.GetUnusedEntityItemsByRoleAsync(role.Name!, cancellationToken))
         {

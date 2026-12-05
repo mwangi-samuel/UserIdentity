@@ -20,6 +20,8 @@ public interface IUserRepository : IEntityRepository<UserEntity, string>
 
     Task<UserEntity?> GetEntityItemForUpdateAsync(string userId, CancellationToken cancellationToken = default);
 
+    Task ActivateAsync(string userId, DateTime activatedAt, CancellationToken cancellationToken = default);
+
     void ClearTrackedEntities();
 
     Task<List<UserEntity>> GetUnconfirmedEntityItemsCreatedBeforeAsync(
