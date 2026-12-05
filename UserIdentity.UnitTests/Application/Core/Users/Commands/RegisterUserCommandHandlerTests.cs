@@ -674,11 +674,14 @@ public class RegisterUserCommandHandlerTests
         A.CallTo(() =>
                 _inviteCodeRepository.GetEntityByAlternateIdAsync(
                     A<InviteCodeEntity>.That.Matches(e => e.UserEmail == input.UserEmail && e.AppId == _registeredApp.Id),
-                    QueryCondition.MayOrMayNotExist,
+                    A<QueryCondition>._,
                     A<CancellationToken>._
                 )
             )
-            .Returns(inviteCodeEntity);
+            .ReturnsLazily(
+                (InviteCodeEntity lookup, QueryCondition queryCondition, CancellationToken _) =>
+                    queryCondition.Apply(inviteCodeEntity, lookup.UserEmail!)
+            );
 
     private RegisterUserCommand GetRegisterUserCommand() =>
         new()

@@ -30,14 +30,16 @@ public class GetStepUpQueryHandlerTests
     public GetStepUpQueryHandlerTests()
     {
         A.CallTo(() => _tokenFactory.HashToken("ticket")).Returns("hashed-ticket");
-        A.CallTo(() =>
-                _stepUpRepository.GetEntityByAlternateIdAsync(
-                    A<StepUpEntity>.That.Matches(e => e.Ticket == "hashed-ticket" && e.AppId == 7),
-                    QueryCondition.MayOrMayNotExist,
-                    A<CancellationToken>._
-                )
-            )
-            .Returns(_stepUp);
+        A.CallTo(() => _stepUpRepository.GetEntityByAlternateIdAsync(A<StepUpEntity>._, A<QueryCondition>._, A<CancellationToken>._))
+            .ReturnsLazily(
+                (StepUpEntity lookup, QueryCondition queryCondition, CancellationToken _) =>
+                {
+                    var isStoredTicket = lookup.Ticket == "hashed-ticket" && lookup.AppId == 7;
+                    var existingEntity = isStoredTicket ? _stepUp : null;
+
+                    return queryCondition.Apply(existingEntity, lookup.Ticket!);
+                }
+            );
     }
 
     [Fact]
